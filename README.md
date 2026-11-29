@@ -9,12 +9,17 @@ AI-powered food label and nutrition analysis. Upload a photo of a food label (or
 ```
 foodlabel-ai/
 ├── backend/
+│   ├── config.py    # environment-based settings
 │   ├── main.py      # FastAPI routes
+│   ├── schemas.py   # validated API models
 │   ├── ocr.py       # image -> text (pytesseract)
-│   └── llm.py       # text -> structured JSON analysis (Groq)
+│   ├── extraction.py # label-text extraction service
+│   └── llm.py       # shared Groq client and JSON helper
 ├── frontend/
 │   └── streamlit_app.py
 ├── requirements.txt
+├── requirements-dev.txt
+├── tests/
 └── .env.example
 ```
 
@@ -24,7 +29,7 @@ foodlabel-ai/
 2. Create a virtualenv and install deps:
    ```
    python -m venv .venv && source .venv/bin/activate
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
    ```
 3. Copy `.env.example` to `.env` and add your Groq API key.
 
@@ -39,6 +44,12 @@ streamlit run frontend/streamlit_app.py
 ```
 
 API docs: http://localhost:8000/docs
+
+## Development tasks
+
+- **run:** `uvicorn backend.main:app --reload`
+- **test:** `pytest`
+- **lint:** `ruff check .`
 
 ## Next steps
 

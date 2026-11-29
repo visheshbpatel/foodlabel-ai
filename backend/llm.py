@@ -1,51 +1,63 @@
-import json
-import os
+"""Shared Groq client and validated JSON chat helper."""
 
-from dotenv import load_dotenv
+import json
+from functools import lru_cache
+from typing import TypeVar
+
 from fastapi import HTTPException
 from openai import OpenAI
+from pydantic import BaseModel, ValidationError
 
-load_dotenv()
+from .config import get_settings
 
-MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-
-SYSTEM_PROMPT = """You are a food label and nutrition analyst.
-You receive raw OCR text from a packaged food label (it may be noisy).
-Return ONLY a JSON object with these keys:
-{
-  "product_summary": str,
-  "ingredients": [str],
-  "nutrition_facts": {"<nutrient>": "<value per serving/100g as printed>"},
-  "allergens": [str],
-  "additives_of_concern": [{"name": str, "reason": str}],
-  "health_score": int (0-100, higher is healthier),
-  "verdict": "healthy" | "moderate" | "unhealthy",
-  "pros": [str],
-  "cons": [str],
-  "tips": [str]
-}
-Only use information present in the text. If something is missing, use an
-empty list/object. This is general guidance, not medical advice."""
+ModelT = TypeVar("ModelT", bound=BaseModel)
 
 
-def _client() -> OpenAI:
-    key = os.getenv("GROQ_API_KEY")
-    if not key:
+@lru_cache
+def get_client() -> OpenAI:
+    """Return a cached Groq-compatible OpenAI client."""
+    settings = get_settings()
+    if not settings.groq_api_key:
         raise HTTPException(500, "GROQ_API_KEY is not set.")
-    return OpenAI(api_key=key, base_url="https://api.groq.com/openai/v1")
-
-
-def analyze_label(label_text: str) -> dict:
-    resp = _client().chat.completions.create(
-        model=MODEL,
-        temperature=0.2,
-        response_format={"type": "json_object"},
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": label_text[:8000]},
-        ],
+    return OpenAI(
+        api_key=settings.groq_api_key,
+        base_url="https://api.groq.com/openai/v1",
     )
-    try:
-        return json.loads(resp.choices[0].message.content)
-    except json.JSONDecodeError:
-        raise HTTPException(502, "The model returned invalid JSON. Try again.")
+
+
+def chat_json(system: str, user: str, response_model: type[ModelT]) -> ModelT:
+    """Request JSON from Groq and validate it, retrying once if invalid."""
+    messages = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
+
+    for attempt in range(2):
+        response = get_client().chat.completions.create(
+            model=get_settings().groq_model,
+            temperature=0.2,
+            response_format={"type": "json_object"},
+            messages=messages,
+        )
+        content = response.choices[0].message.content or ""
+        try:
+            return response_model.model_validate(json.loads(content))
+        except (json.JSONDecodeError, ValidationError) as exc:
+            if attempt == 1:
+                raise HTTPException(
+                    502, "The model returned invalid JSON. Try again."
+                ) from exc
+            messages.extend(
+                [
+                    {"role": "assistant", "content": content},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your response was invalid. Return corrected JSON "
+                            "that matches the requested schema."
+                        ),
+                    },
+                ]
+            )
+
+    raise HTTPException(502, "The model returned invalid JSON. Try again.")

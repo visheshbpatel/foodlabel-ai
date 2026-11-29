@@ -34,30 +34,57 @@ if result:
     if "error" in result:
         st.error(result["error"])
     else:
-        a = result["analysis"]
-        c1, c2 = st.columns(2)
-        c1.metric("Health score", f"{a.get('health_score', '-')}/100")
-        c2.metric("Verdict", str(a.get("verdict", "-")).title())
-        st.write(a.get("product_summary", ""))
-        left, right = st.columns(2)
-        with left:
-            st.subheader("Pros")
-            for p in a.get("pros", []):
-                st.markdown(f"- {p}")
-        with right:
-            st.subheader("Cons")
-            for p in a.get("cons", []):
-                st.markdown(f"- {p}")
-        if a.get("allergens"):
-            st.warning("Allergens: " + ", ".join(a["allergens"]))
-        if a.get("additives_of_concern"):
-            st.subheader("Additives of concern")
-            for ad in a["additives_of_concern"]:
-                st.markdown(f"- **{ad['name']}**: {ad['reason']}")
-        with st.expander("Nutrition facts"):
-            st.json(a.get("nutrition_facts", {}))
-        with st.expander("Ingredients"):
-            st.write(", ".join(a.get("ingredients", [])))
-        with st.expander("Raw OCR text"):
-            st.text(result["extracted_text"])
-        st.caption("General guidance only, not medical advice.")
+        a = result.get("analysis", result)
+        if "extracted" in a:
+            extracted = a["extracted"]
+            score = a.get("score")
+            c1, c2 = st.columns(2)
+            c1.metric(
+                "Health score",
+                f"{score['score_0_100']}/100" if score else "Not available",
+            )
+            c2.metric("Grade", score["grade"] if score else "Not available")
+            if extracted.get("product_name"):
+                st.subheader(extracted["product_name"])
+            if a.get("explanation"):
+                st.write(a["explanation"])
+            if extracted.get("allergen_statement"):
+                st.warning(
+                    "Allergens: " + ", ".join(extracted["allergen_statement"])
+                )
+            for flag in a.get("flags", []):
+                st.info(f"{flag['name']}: {flag['reason']}")
+            with st.expander("Nutrition facts"):
+                st.json(extracted.get("nutrition", {}))
+            with st.expander("Ingredients"):
+                st.write(", ".join(extracted.get("ingredients", [])))
+            with st.expander("Raw OCR text"):
+                st.text(a.get("raw_ocr_text", ""))
+            st.caption(a.get("disclaimer", "General guidance only, not medical advice."))
+        else:
+            c1, c2 = st.columns(2)
+            c1.metric("Health score", f"{a.get('health_score', '-')}/100")
+            c2.metric("Verdict", str(a.get("verdict", "-")).title())
+            st.write(a.get("product_summary", ""))
+            left, right = st.columns(2)
+            with left:
+                st.subheader("Pros")
+                for p in a.get("pros", []):
+                    st.markdown(f"- {p}")
+            with right:
+                st.subheader("Cons")
+                for p in a.get("cons", []):
+                    st.markdown(f"- {p}")
+            if a.get("allergens"):
+                st.warning("Allergens: " + ", ".join(a["allergens"]))
+            if a.get("additives_of_concern"):
+                st.subheader("Additives of concern")
+                for ad in a["additives_of_concern"]:
+                    st.markdown(f"- **{ad['name']}**: {ad['reason']}")
+            with st.expander("Nutrition facts"):
+                st.json(a.get("nutrition_facts", {}))
+            with st.expander("Ingredients"):
+                st.write(", ".join(a.get("ingredients", [])))
+            with st.expander("Raw OCR text"):
+                st.text(result.get("extracted_text", ""))
+            st.caption("General guidance only, not medical advice.")
