@@ -1,0 +1,50 @@
+[
+  {
+    "group": "Cereals containing gluten",
+    "keywords": ["wheat", "wheat flour", "maida", "atta", "semolina", "suji", "durum", "barley", "rye", "malt", "gluten"]
+  },
+  {
+    "group": "Milk",
+    "keywords": ["milk", "milk solids", "milk powder", "skimmed milk powder", "skim milk powder", "whey", "casein", "caseinate", "butter", "cream", "cheese", "ghee", "lactose"]
+  },
+  {
+    "group": "Egg",
+    "keywords": ["egg", "egg white", "egg yolk", "albumen", "albumin", "dried egg"]
+  },
+  {
+    "group": "Peanut",
+    "keywords": ["peanut", "groundnut", "ground nut", "peanut butter", "groundnut oil"]
+  },
+  {
+    "group": "Tree nuts",
+    "keywords": ["almond", "cashew", "pistachio", "walnut", "hazelnut", "pecan", "macadamia", "brazil nut", "pine nut"]
+  },
+  {
+    "group": "Soy",
+    "keywords": ["soy", "soya", "soybean", "soya bean", "soy lecithin", "lecithin soy", "lecithin (soy)", "soy protein", "tofu"]
+  },
+  {
+    "group": "Fish",
+    "keywords": ["fish", "fish sauce", "fish oil", "anchovy", "sardine", "tuna"]
+  },
+  {
+    "group": "Crustaceans",
+    "keywords": ["crustacean", "prawn", "shrimp", "crab", "lobster"]
+  },
+  {
+    "group": "Sesame",
+    "keywords": ["sesame", "til", "gingelly", "tahini"]
+  },
+  {
+    "group": "Sulphites / sulphur dioxide",
+    "keywords": ["sulphite", "sulphites", "sulfite", "sulfites", "sulphur dioxide", "sulfur dioxide", "ins 220", "ins 221", "ins 222", "ins 223", "ins 224", "ins 225", "ins 228"]
+  },
+  {
+    "group": "Mustard",
+    "keywords": ["mustard", "mustard seed", "mustard powder", "rai", "sarson"]
+  },
+  {
+    "group": "Celery",
+    "keywords": ["celery", "celeriac", "celery seed"]
+  }
+]
