@@ -34,9 +34,16 @@ async def analyze_image(file: Annotated[UploadFile, File()]) -> AnalysisResponse
     image_bytes = await file.read(max_bytes + 1)
     if len(image_bytes) > max_bytes:
         raise HTTPException(413, "The uploaded image exceeds the size limit.")
-    text = extract_text(image_bytes)
-    if not text.strip():
-        raise HTTPException(422, "No text could be read from the image.")
+    try:
+        ocr_result = extract_text(image_bytes)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if ocr_result.mean_confidence < 40 or len(ocr_result.text.split()) < 15:
+        raise HTTPException(
+            422,
+            "Photo too blurry or dark. Retake with the nutrition table filling the frame.",
+        )
+    text = ocr_result.text
     extracted = extract_label(text)
     return AnalysisResponse(extracted=extracted, raw_ocr_text=text)
 
