@@ -1,0 +1,322 @@
+[
+  {
+    "ins": "102",
+    "names": ["tartrazine", "e102", "ins 102"],
+    "category": "colour",
+    "severity": "caution",
+    "reason": "Some studies link this colour to hyperactivity in children; it is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "110",
+    "names": ["sunset yellow fcf", "sunset yellow", "e110", "ins 110"],
+    "category": "colour",
+    "severity": "caution",
+    "reason": "Some studies link this colour to hyperactivity in children; it is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "122",
+    "names": ["carmoisine", "azorubine", "e122", "ins 122"],
+    "category": "colour",
+    "severity": "caution",
+    "reason": "This synthetic colour is permitted within applicable limits; check the product's ingredient information if you wish to avoid it.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "124",
+    "names": ["ponceau 4r", "cochineal red a", "e124", "ins 124"],
+    "category": "colour",
+    "severity": "caution",
+    "reason": "This synthetic colour is permitted within applicable limits; check the product's ingredient information if you wish to avoid it.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "129",
+    "names": ["allura red ac", "allura red", "e129", "ins 129"],
+    "category": "colour",
+    "severity": "caution",
+    "reason": "Some studies link this colour to hyperactivity in children; it is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "133",
+    "names": ["brilliant blue fcf", "brilliant blue", "e133", "ins 133"],
+    "category": "colour",
+    "severity": "info",
+    "reason": "This colour is used to give foods a blue appearance and is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "150d",
+    "names": ["sulphite ammonia caramel", "sulfite ammonia caramel", "e150d", "ins 150d"],
+    "category": "colour",
+    "severity": "info",
+    "reason": "This caramel colour is used to give foods a brown appearance.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "160a",
+    "names": ["beta carotene", "beta-carotene", "e160a", "ins 160a"],
+    "category": "colour",
+    "severity": "info",
+    "reason": "Beta-carotene is a pigment used to give foods a yellow-orange colour.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "160c",
+    "names": ["paprika extract", "capsanthin", "e160c", "ins 160c"],
+    "category": "colour",
+    "severity": "info",
+    "reason": "Paprika extract is used to give foods a red-orange colour.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "171",
+    "names": ["titanium dioxide", "titanium white", "e171", "ins 171"],
+    "category": "colour",
+    "severity": "warning",
+    "reason": "Regulatory status varies by jurisdiction; verify its permitted use in the relevant market.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "211",
+    "names": ["sodium benzoate", "e211", "ins 211"],
+    "category": "preservative",
+    "severity": "caution",
+    "reason": "This preservative helps limit spoilage and is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "202",
+    "names": ["potassium sorbate", "e202", "ins 202"],
+    "category": "preservative",
+    "severity": "info",
+    "reason": "This preservative helps limit mould and yeast growth in foods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "223",
+    "names": ["sodium metabisulphite", "sodium metabisulfite", "e223", "ins 223"],
+    "category": "preservative",
+    "severity": "caution",
+    "reason": "Sulphites can cause reactions in some sensitive people; this preservative is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "250",
+    "names": ["sodium nitrite", "e250", "ins 250"],
+    "category": "preservative",
+    "severity": "caution",
+    "reason": "This curing preservative is used in some processed foods and is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "251",
+    "names": ["sodium nitrate", "e251", "ins 251"],
+    "category": "preservative",
+    "severity": "caution",
+    "reason": "This curing preservative is used in some processed foods and is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "220",
+    "names": ["sulphur dioxide", "sulfur dioxide", "e220", "ins 220"],
+    "category": "preservative",
+    "severity": "caution",
+    "reason": "Sulphites can cause reactions in some sensitive people; this preservative is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "200",
+    "names": ["sorbic acid", "e200", "ins 200"],
+    "category": "preservative",
+    "severity": "info",
+    "reason": "This preservative helps limit mould and yeast growth in foods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "282",
+    "names": ["calcium propionate", "e282", "ins 282"],
+    "category": "preservative",
+    "severity": "info",
+    "reason": "This preservative is commonly used to help prevent mould in baked goods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "234",
+    "names": ["nisin", "e234", "ins 234"],
+    "category": "preservative",
+    "severity": "info",
+    "reason": "This preservative helps control the growth of some bacteria in foods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "950",
+    "names": ["acesulfame potassium", "acesulfame k", "e950", "ins 950"],
+    "category": "sweetener",
+    "severity": "info",
+    "reason": "This is a high-intensity sweetener used in place of some sugar.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "951",
+    "names": ["aspartame", "e951", "ins 951"],
+    "category": "sweetener",
+    "severity": "caution",
+    "reason": "People with phenylketonuria need to avoid aspartame because it contains phenylalanine.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "954",
+    "names": ["saccharin", "sodium saccharin", "e954", "ins 954"],
+    "category": "sweetener",
+    "severity": "info",
+    "reason": "This is a high-intensity sweetener used in place of some sugar.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "955",
+    "names": ["sucralose", "e955", "ins 955"],
+    "category": "sweetener",
+    "severity": "info",
+    "reason": "This is a high-intensity sweetener used in place of some sugar.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "960",
+    "names": ["steviol glycosides", "stevia extract", "e960", "ins 960"],
+    "category": "sweetener",
+    "severity": "info",
+    "reason": "This sweetener is derived from stevia and is used in place of some sugar.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "621",
+    "names": ["monosodium glutamate", "msg", "e621", "ins 621"],
+    "category": "flavour enhancer",
+    "severity": "info",
+    "reason": "This flavour enhancer adds savoury taste to foods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "627",
+    "names": ["disodium guanylate", "e627", "ins 627"],
+    "category": "flavour enhancer",
+    "severity": "info",
+    "reason": "This flavour enhancer is often used with other savoury flavour ingredients.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "631",
+    "names": ["disodium inosinate", "e631", "ins 631"],
+    "category": "flavour enhancer",
+    "severity": "info",
+    "reason": "This flavour enhancer is often used with other savoury flavour ingredients.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "635",
+    "names": ["disodium 5 ribonucleotides", "disodium ribonucleotides", "e635", "ins 635"],
+    "category": "flavour enhancer",
+    "severity": "info",
+    "reason": "This flavour enhancer is often used with other savoury flavour ingredients.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "322",
+    "names": ["lecithins", "lecithin", "e322", "ins 322"],
+    "category": "emulsifier/stabilizer",
+    "severity": "info",
+    "reason": "Lecithins help ingredients such as oil and water mix; the source may vary.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "471",
+    "names": ["mono and diglycerides of fatty acids", "mono diglycerides", "e471", "ins 471"],
+    "category": "emulsifier/stabilizer",
+    "severity": "info",
+    "reason": "This emulsifier helps maintain a consistent texture in foods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "407",
+    "names": ["carrageenan", "e407", "ins 407"],
+    "category": "emulsifier/stabilizer",
+    "severity": "info",
+    "reason": "This seaweed-derived ingredient is used to thicken or stabilize foods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "412",
+    "names": ["guar gum", "e412", "ins 412"],
+    "category": "emulsifier/stabilizer",
+    "severity": "info",
+    "reason": "This plant-derived gum is used to thicken or stabilize foods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "415",
+    "names": ["xanthan gum", "e415", "ins 415"],
+    "category": "emulsifier/stabilizer",
+    "severity": "info",
+    "reason": "This fermentation-derived gum is used to thicken or stabilize foods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "466",
+    "names": ["carboxymethyl cellulose", "cellulose gum", "e466", "ins 466"],
+    "category": "emulsifier/stabilizer",
+    "severity": "info",
+    "reason": "This cellulose-derived ingredient is used to thicken or stabilize foods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "319",
+    "names": ["tert butylhydroquinone", "tbhq", "e319", "ins 319"],
+    "category": "antioxidant",
+    "severity": "caution",
+    "reason": "This antioxidant helps slow fat oxidation and is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "320",
+    "names": ["butylated hydroxyanisole", "bha", "e320", "ins 320"],
+    "category": "antioxidant",
+    "severity": "caution",
+    "reason": "This antioxidant helps slow fat oxidation and is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "321",
+    "names": ["butylated hydroxytoluene", "bht", "e321", "ins 321"],
+    "category": "antioxidant",
+    "severity": "caution",
+    "reason": "This antioxidant helps slow fat oxidation and is permitted within applicable limits.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "330",
+    "names": ["citric acid", "e330", "ins 330"],
+    "category": "acidity regulator",
+    "severity": "info",
+    "reason": "Citric acid is commonly used to adjust acidity and flavour in foods.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "palm oil",
+    "names": ["palm oil", "palmolein", "palm olein"],
+    "category": "fat",
+    "severity": "info",
+    "reason": "Palm oil is a commonly used cooking fat and contains saturated fat.",
+    "source_note": "needs manual review"
+  },
+  {
+    "ins": "hydrogenated fat",
+    "names": ["hydrogenated fat", "hydrogenated vegetable oil", "partially hydrogenated oil"],
+    "category": "fat",
+    "severity": "caution",
+    "reason": "Hydrogenation changes the fat composition; the label does not specify the trans-fat amount.",
+    "source_note": "needs manual review"
+  }
+]

@@ -223,6 +223,27 @@ def test_obviously_unhealthy_food_gets_d_or_e() -> None:
     assert result.grade in {"D", "E"}
 
 
+def test_requested_high_negative_points_regression() -> None:
+    """The specified incomplete label has the expected score and confidence."""
+    result = score_label(
+        ExtractedLabel(
+            nutrition=NutritionFacts(
+                energy_kj=1980,
+                sugars_g=24,
+                saturated_fat_g=9,
+                sodium_mg=480,
+                protein_g=6.5,
+                basis="per_100g",
+            )
+        )
+    )
+
+    assert result.negative_points == 23
+    assert result.grade == "E"
+    assert result.score_0_100 == 31
+    assert result.confidence == "medium"
+
+
 def test_increasing_sugar_never_improves_score() -> None:
     """Increasing only sugar cannot lower final score or improve grade."""
     nutrition = NutritionFacts(
