@@ -18,6 +18,7 @@ class NutritionFacts(BaseModel):
     saturated_fat_g: float | None = None
     trans_fat_g: float | None = None
     fibre_g: float | None = None
+    salt_g: float | None = None
     sodium_mg: float | None = None
     basis: Literal["per_100g", "per_100ml", "per_serving", "unknown"] = "unknown"
     serving_size_g: float | None = None
@@ -31,6 +32,7 @@ class ExtractedLabel(BaseModel):
     nutrition: NutritionFacts = Field(default_factory=NutritionFacts)
     claimed_fruit_veg_percent: float | None = None
     allergen_statement: list[str] = Field(default_factory=list)
+    extraction_notes: list[str] = Field(default_factory=list)
 
 
 class ScoreResult(BaseModel):
