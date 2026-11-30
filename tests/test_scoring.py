@@ -71,7 +71,12 @@ def test_protein_is_excluded_when_negative_points_are_elevated() -> None:
     label.nutrition.energy_kj = 3351
     result = score_label(label)
     assert result.negative_points == 11
-    assert result.positive_points == 5
+    assert result.positive_points == 0
+    assert result.breakdown["protein_g"] == 0
+    assert (
+        "Protein points (5) not counted because negative points >= 11 "
+        "and fruit/veg points < 5."
+    ) in result.notes
     assert result.grade == "D"
 
 
@@ -242,6 +247,12 @@ def test_requested_high_negative_points_regression() -> None:
     assert result.grade == "E"
     assert result.score_0_100 == 31
     assert result.confidence == "medium"
+    assert result.positive_points == 0
+    assert result.breakdown["protein_g"] == 0
+    assert (
+        "Protein points (4) not counted because negative points >= 11 "
+        "and fruit/veg points < 5."
+    ) in result.notes
 
 
 def test_increasing_sugar_never_improves_score() -> None:

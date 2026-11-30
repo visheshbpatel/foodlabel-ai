@@ -1,11 +1,15 @@
 """API health, upload-limit, and route contract tests."""
 
+import json
+from unittest.mock import Mock
+
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend import main
+from backend import explain, extraction, main
 from backend.config import Settings
 from backend.ocr import OcrResult
-from backend.schemas import ExtractedLabel
+from backend.schemas import ExtractedLabel, NutritionFacts
 
 client = TestClient(main.app)
 
@@ -26,20 +30,45 @@ def test_docs_are_available() -> None:
 
 
 def test_analyze_text_returns_analysis_response(monkeypatch) -> None:
-    """Text analysis returns the typed response while preserving raw input."""
-    extracted = ExtractedLabel(product_name="Oats", ingredients=["whole grain oats"])
-    monkeypatch.setattr(main, "extract_label", lambda _text: extracted)
+    """Text analysis runs every pipeline stage and excludes raw text from explanation."""
+    extracted = ExtractedLabel(
+        product_name="Oats",
+        ingredients=["whole grain oats"],
+        nutrition=NutritionFacts(
+            energy_kj=1200,
+            sugars_g=30,
+            saturated_fat_g=1,
+            sodium_mg=100,
+            fibre_g=2,
+            protein_g=3,
+            basis="per_100g",
+        ),
+    )
+    monkeypatch.setattr(extraction, "chat_json", lambda *_args: extracted)
+    explanation_chat = Mock(
+        return_value=explain._Explanation(explanation="A useful label explanation.")
+    )
+    monkeypatch.setattr(explain, "chat_json", explanation_chat)
 
     response = client.post("/analyze/text", json={"text": " Oats label "})
 
     assert response.status_code == 200
     assert response.json()["extracted"]["product_name"] == "Oats"
     assert response.json()["raw_ocr_text"] == "Oats label"
-    assert response.json()["score"] is None
+    assert response.json()["score"]["confidence"] == "high"
+    assert response.json()["flags"][0]["name"] == "High sugars"
+    assert response.json()["explanation"] == "A useful label explanation."
+    assert response.json()["disclaimer"] == main.DISCLAIMER
+    assert response.headers["x-process-time-ms"]
+    facts = json.loads(explanation_chat.call_args.args[1])
+    assert facts["grade"] == response.json()["score"]["grade"]
+    assert facts["key_nutrients"]["sugars_g"] == 30
+    assert "Oats label" not in explanation_chat.call_args.args[1]
+    assert "whole grain oats" not in explanation_chat.call_args.args[1]
 
 
 def test_analyze_image_returns_analysis_response(monkeypatch) -> None:
-    """Image analysis keeps the OCR step isolated from the API test."""
+    """Image analysis runs OCR and the remaining stages without network calls."""
     text = "Nutrition facts " + "label words " * 7
     monkeypatch.setattr(
         main,
@@ -51,9 +80,25 @@ def test_analyze_image_returns_analysis_response(monkeypatch) -> None:
         ),
     )
     monkeypatch.setattr(
-        main,
-        "extract_label",
-        lambda _text: ExtractedLabel(product_name="Test product"),
+        extraction,
+        "chat_json",
+        lambda *_args: ExtractedLabel(
+            product_name="Test product",
+            nutrition=NutritionFacts(
+                energy_kj=500,
+                sugars_g=4,
+                saturated_fat_g=1,
+                sodium_mg=50,
+                fibre_g=3,
+                protein_g=5,
+                basis="per_100g",
+            ),
+        ),
+    )
+    monkeypatch.setattr(
+        explain,
+        "chat_json",
+        lambda *_args: explain._Explanation(explanation="A clear explanation."),
     )
 
     response = client.post(
@@ -64,6 +109,74 @@ def test_analyze_image_returns_analysis_response(monkeypatch) -> None:
     assert response.status_code == 200
     assert response.json()["extracted"]["product_name"] == "Test product"
     assert response.json()["raw_ocr_text"] == text
+    assert response.json()["score"] is not None
+    assert response.json()["explanation"] == "A clear explanation."
+    assert response.headers["x-process-time-ms"]
+
+
+def test_analyze_text_with_sparse_nutrition_returns_low_confidence(monkeypatch) -> None:
+    """Sparse nutrition data still returns an analysis with low confidence."""
+    monkeypatch.setattr(
+        extraction,
+        "chat_json",
+        lambda *_args: ExtractedLabel(nutrition=NutritionFacts(basis="per_100g")),
+    )
+    monkeypatch.setattr(
+        explain,
+        "chat_json",
+        lambda *_args: explain._Explanation(
+            explanation="The available data is limited."
+        ),
+    )
+
+    response = client.post("/analyze/text", json={"text": "A short label"})
+
+    assert response.status_code == 200
+    assert response.json()["score"]["confidence"] == "low"
+
+
+def test_analyze_text_survives_explanation_fallback(monkeypatch) -> None:
+    """An unavailable explanation model does not fail the analysis endpoint."""
+    monkeypatch.setattr(
+        extraction,
+        "chat_json",
+        lambda *_args: ExtractedLabel(
+            nutrition=NutritionFacts(
+                energy_kj=900,
+                sugars_g=25,
+                saturated_fat_g=3,
+                sodium_mg=300,
+                fibre_g=2,
+                protein_g=4,
+                basis="per_100g",
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        explain,
+        "chat_json",
+        Mock(side_effect=HTTPException(502, "Model unavailable.")),
+    )
+
+    response = client.post("/analyze/text", json={"text": "Label facts"})
+
+    assert response.status_code == 200
+    assert "score of" in response.json()["explanation"]
+    assert response.json()["disclaimer"] == main.DISCLAIMER
+
+
+def test_analyze_text_reports_extraction_failure(monkeypatch) -> None:
+    """Extraction failures are surfaced with a stage-specific response."""
+    monkeypatch.setattr(
+        extraction,
+        "chat_json",
+        Mock(side_effect=HTTPException(502, "Model unavailable.")),
+    )
+
+    response = client.post("/analyze/text", json={"text": "Label facts"})
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Label extraction failed."
 
 
 def test_analyze_image_rejects_low_quality_ocr(monkeypatch) -> None:

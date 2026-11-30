@@ -1,15 +1,24 @@
+import logging
+from time import perf_counter
 from typing import Annotated
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from openai import OpenAIError
+from starlette.middleware.base import RequestResponseEndpoint
 
 from .config import get_settings
+from .explain import explain_result
 from .extraction import extract_label
+from .flags import match_flags
 from .ocr import extract_text
-from .schemas import AnalysisResponse
+from .schemas import AnalysisResponse, Flag, ScoreResult
+from .scoring import score_label
 
 app = FastAPI(title="FoodLabel AI", version="0.1.0")
 settings = get_settings()
+logger = logging.getLogger(__name__)
+DISCLAIMER = "General guidance only, not medical advice."
 
 app.add_middleware(
     CORSMiddleware,
@@ -17,6 +26,65 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_process_time_header(
+    request: Request, call_next: RequestResponseEndpoint
+) -> Response:
+    """Add total request duration to the response headers."""
+    started_at = perf_counter()
+    response: Response = await call_next(request)
+    response.headers["x-process-time-ms"] = (
+        f"{(perf_counter() - started_at) * 1000:.2f}"
+    )
+    return response
+
+
+def _log_stage_duration(stage: str, started_at: float) -> None:
+    """Log a stage duration without including user or credential data."""
+    logger.info(
+        "stage=%s duration_ms=%.2f", stage, (perf_counter() - started_at) * 1000
+    )
+
+
+def _run_analysis(text: str) -> AnalysisResponse:
+    """Run the non-OCR stages and assemble a complete analysis response."""
+    started_at = perf_counter()
+    try:
+        extracted = extract_label(text)
+    except (HTTPException, OpenAIError) as exc:
+        raise HTTPException(502, "Label extraction failed.") from exc
+    finally:
+        _log_stage_duration("extraction", started_at)
+
+    started_at = perf_counter()
+    try:
+        score: ScoreResult = score_label(extracted)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(500, "Scoring failed.") from exc
+    finally:
+        _log_stage_duration("scoring", started_at)
+
+    started_at = perf_counter()
+    try:
+        flags: list[Flag] = match_flags(extracted)
+    finally:
+        _log_stage_duration("flags", started_at)
+
+    started_at = perf_counter()
+    try:
+        explanation = explain_result(extracted, score, flags)
+    finally:
+        _log_stage_duration("explanation", started_at)
+    return AnalysisResponse(
+        extracted=extracted,
+        score=score,
+        flags=flags,
+        explanation=explanation,
+        raw_ocr_text=text,
+        disclaimer=DISCLAIMER,
+    )
 
 
 @app.get("/health")
@@ -34,18 +102,20 @@ async def analyze_image(file: Annotated[UploadFile, File()]) -> AnalysisResponse
     image_bytes = await file.read(max_bytes + 1)
     if len(image_bytes) > max_bytes:
         raise HTTPException(413, "The uploaded image exceeds the size limit.")
+    started_at = perf_counter()
     try:
         ocr_result = extract_text(image_bytes)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    finally:
+        _log_stage_duration("ocr", started_at)
     if ocr_result.mean_confidence < 40 or len(ocr_result.text.split()) < 15:
         raise HTTPException(
             422,
             "Photo too blurry or dark. Retake with the nutrition table filling the frame.",
         )
     text = ocr_result.text
-    extracted = extract_label(text)
-    return AnalysisResponse(extracted=extracted, raw_ocr_text=text)
+    return _run_analysis(text)
 
 
 @app.post("/analyze/text", response_model=AnalysisResponse)
@@ -55,5 +125,4 @@ def analyze_text(payload: dict[str, object]) -> AnalysisResponse:
     if not isinstance(value, str) or not value.strip():
         raise HTTPException(400, "Field 'text' is required.")
     text = value.strip()
-    extracted = extract_label(text)
-    return AnalysisResponse(extracted=extracted, raw_ocr_text=text)
+    return _run_analysis(text)
