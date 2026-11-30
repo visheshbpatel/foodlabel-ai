@@ -112,12 +112,18 @@ def score_label(label: ExtractedLabel) -> ScoreResult:
     fibre_points = breakdown["fibre_g"]
     protein_points = breakdown["protein_g"]
     fruit_veg_points = breakdown["fruit_veg_percent"]
-    positive_points = fibre_points + protein_points + fruit_veg_points
 
     if negative_points < 11 or fruit_veg_points == 5:
+        positive_points = fibre_points + protein_points + fruit_veg_points
         final_score = negative_points - positive_points
     else:
-        final_score = negative_points - fibre_points - fruit_veg_points
+        positive_points = fibre_points + fruit_veg_points
+        breakdown["protein_g"] = 0
+        notes.append(
+            f"Protein points ({protein_points}) not counted because negative "
+            "points >= 11 and fruit/veg points < 5."
+        )
+        final_score = negative_points - positive_points
 
     if nutrition.basis == "per_100ml":
         notes.append("Beverage scoring is approximate")
