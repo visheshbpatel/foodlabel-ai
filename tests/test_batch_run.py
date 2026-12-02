@@ -5,9 +5,11 @@ import pytest
 from evaluation.batch_run import (
     _cache_path,
     _reference_issues,
+    _vision_cache_key,
     _write_report,
     aggregate_results,
     compare_value,
+    main,
 )
 
 
@@ -39,6 +41,7 @@ def test_aggregate_results_calculates_accuracy_missing_and_distributions() -> No
             "confidence": "high",
             "latency_ms": "10",
             "rated": True,
+            "extraction_source": "vision",
         },
         {
             "energy_kcal_match": "mismatch",
@@ -47,6 +50,7 @@ def test_aggregate_results_calculates_accuracy_missing_and_distributions() -> No
             "confidence": "medium",
             "latency_ms": "30",
             "rated": False,
+            "extraction_source": "merged",
         },
         {
             "energy_kcal_match": "missing",
@@ -55,6 +59,7 @@ def test_aggregate_results_calculates_accuracy_missing_and_distributions() -> No
             "confidence": "low",
             "latency_ms": "20",
             "rated": True,
+            "extraction_source": "ocr",
         },
     ]
 
@@ -75,6 +80,11 @@ def test_aggregate_results_calculates_accuracy_missing_and_distributions() -> No
     assert summary["confidences"] == {"high": 1, "medium": 1, "low": 1}
     assert summary["rated"] == 2
     assert summary["unrated"] == 1
+    assert summary["extraction_sources"] == {
+        "vision": 1,
+        "ocr": 1,
+        "merged": 1,
+    }
     assert summary["mean_latency_ms"] == pytest.approx(20)
     assert summary["p95_latency_ms"] == pytest.approx(30)
 
@@ -123,6 +133,25 @@ def test_extraction_prompt_version_does_not_invalidate_ocr_cache() -> None:
     assert _cache_path("extraction", "digest").name == "extraction_digest_v2.json"
 
 
+def test_vision_cache_key_includes_images_model_and_prompt_version() -> None:
+    """A changed image, model, or prompt creates a distinct vision cache key."""
+    initial = _vision_cache_key(["image-a", "image-b"], "model-a", "prompt-v1")
+
+    assert _vision_cache_key(["image-a"], "model-a", "prompt-v1") != initial
+    assert _vision_cache_key(["image-a", "image-b"], "model-b", "prompt-v1") != initial
+    assert _vision_cache_key(["image-a", "image-b"], "model-a", "prompt-v2") != initial
+
+
+def test_strategy_argument_accepts_vision(tmp_path, monkeypatch) -> None:
+    """The CLI accepts the vision strategy without making model requests."""
+    dataset = tmp_path / "labels.csv"
+    dataset.write_text("id,barcode,product_name\n", encoding="utf-8")
+    monkeypatch.setattr("evaluation.batch_run.DATASET_PATH", dataset)
+    monkeypatch.setattr("evaluation.batch_run.RESULTS_DIRECTORY", tmp_path / "results")
+
+    assert main(["--strategy", "vision", "--limit", "0"]) == 0
+
+
 def test_report_lists_rating_counts_and_reference_issues(tmp_path, monkeypatch) -> None:
     """The report exposes unrated counts and excluded reference data."""
     monkeypatch.setattr("evaluation.batch_run.RESULTS_DIRECTORY", tmp_path)
@@ -151,3 +180,4 @@ def test_report_lists_rating_counts_and_reference_issues(tmp_path, monkeypatch) 
     assert "- Unrated: 1 of 1" in report
     assert "## Reference data issues" in report
     assert "Biscuit (001): energy_kcal=3.4" in report
+    assert "## Extraction sources" in report

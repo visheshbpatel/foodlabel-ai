@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend import explain, extraction, main
 from backend.config import Settings
-from backend.ocr import OcrResult
+from backend.pipeline import ImageExtractionResult
 from backend.schemas import ExtractedLabel, NutritionFacts
 
 client = TestClient(main.app)
@@ -59,6 +59,7 @@ def test_analyze_text_returns_analysis_response(monkeypatch) -> None:
     assert response.json()["flags"][0]["name"] == "High sugars"
     assert response.json()["explanation"] == "A useful label explanation."
     assert response.json()["disclaimer"] == main.DISCLAIMER
+    assert response.json()["extraction_source"] == "text"
     assert response.headers["x-process-time-ms"]
     facts = json.loads(explanation_chat.call_args.args[1])
     assert facts["grade"] == response.json()["score"]["grade"]
@@ -68,31 +69,25 @@ def test_analyze_text_returns_analysis_response(monkeypatch) -> None:
 
 
 def test_analyze_image_returns_analysis_response(monkeypatch) -> None:
-    """Image analysis runs OCR and the remaining stages without network calls."""
-    text = "Nutrition facts " + "label words " * 7
+    """Image analysis returns the selected extraction source without network calls."""
     monkeypatch.setattr(
         main,
-        "extract_text",
-        lambda _image: OcrResult(
-            text=text,
-            mean_confidence=80,
-            attempts=["grayscale_autocontrast"],
-        ),
-    )
-    monkeypatch.setattr(
-        extraction,
-        "chat_json",
-        lambda *_args: ExtractedLabel(
-            product_name="Test product",
-            nutrition=NutritionFacts(
-                energy_kj=500,
-                sugars_g=4,
-                saturated_fat_g=1,
-                sodium_mg=50,
-                fibre_g=3,
-                protein_g=5,
-                basis="per_100g",
+        "extract_image_label",
+        lambda _images: ImageExtractionResult(
+            label=ExtractedLabel(
+                product_name="Test product",
+                nutrition=NutritionFacts(
+                    energy_kj=500,
+                    sugars_g=4,
+                    saturated_fat_g=1,
+                    sodium_mg=50,
+                    fibre_g=3,
+                    protein_g=5,
+                    basis="per_100g",
+                ),
             ),
+            source="vision",
+            ocr_text="",
         ),
     )
     monkeypatch.setattr(
@@ -108,7 +103,8 @@ def test_analyze_image_returns_analysis_response(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert response.json()["extracted"]["product_name"] == "Test product"
-    assert response.json()["raw_ocr_text"] == text
+    assert response.json()["raw_ocr_text"] == ""
+    assert response.json()["extraction_source"] == "vision"
     assert response.json()["score"] is not None
     assert response.json()["explanation"] == "A clear explanation."
     assert response.headers["x-process-time-ms"]
@@ -186,14 +182,15 @@ def test_analyze_text_reports_extraction_failure(monkeypatch) -> None:
 
 
 def test_analyze_image_rejects_low_quality_ocr(monkeypatch) -> None:
-    """Image analysis asks for a retake when OCR quality is insufficient."""
+    """Image analysis surfaces the strategy's low-quality fallback response."""
     monkeypatch.setattr(
         main,
-        "extract_text",
-        lambda _image: OcrResult(
-            text="Nutrition facts " + "label words " * 7,
-            mean_confidence=39,
-            attempts=["grayscale_autocontrast"],
+        "extract_image_label",
+        lambda _images: (_ for _ in ()).throw(
+            HTTPException(
+                422,
+                "Photo too blurry or dark. Retake with the nutrition table filling the frame.",
+            )
         ),
     )
 
@@ -212,14 +209,12 @@ def test_analyze_image_rejects_too_little_ocr_text(monkeypatch) -> None:
     """Image analysis rejects otherwise confident OCR with too few words."""
     monkeypatch.setattr(
         main,
-        "extract_text",
-        lambda _image: OcrResult(
-            text=(
-                "only fourteen recognized words are not quite enough for a label "
-                "and nutrition details"
-            ),
-            mean_confidence=90,
-            attempts=["grayscale_autocontrast"],
+        "extract_image_label",
+        lambda _images: (_ for _ in ()).throw(
+            HTTPException(
+                422,
+                "Photo too blurry or dark. Retake with the nutrition table filling the frame.",
+            )
         ),
     )
 
@@ -234,10 +229,10 @@ def test_analyze_image_rejects_too_little_ocr_text(monkeypatch) -> None:
 def test_analyze_image_returns_bad_request_for_invalid_image(monkeypatch) -> None:
     """Malformed image bytes are reported as a client error."""
 
-    def reject_image(_image: bytes) -> OcrResult:
+    def reject_image(_images: list[bytes]) -> ImageExtractionResult:
         raise ValueError("The uploaded data is not a valid image.")
 
-    monkeypatch.setattr(main, "extract_text", reject_image)
+    monkeypatch.setattr(main, "extract_image_label", reject_image)
 
     response = client.post(
         "/analyze/image",

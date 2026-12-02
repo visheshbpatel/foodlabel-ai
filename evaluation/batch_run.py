@@ -21,10 +21,12 @@ from fastapi import HTTPException
 from openai import OpenAIError, RateLimitError
 from pydantic import ValidationError
 
-from backend import extraction, llm
+from backend import extraction, llm, vision
+from backend.config import get_settings
 from backend.extraction import EXTRACTION_PROMPT_VERSION
 from backend.flags import match_flags
 from backend.ocr import OcrResult, extract_text
+from backend.pipeline import ImageStrategy, merge_labels
 from backend.schemas import ExtractedLabel, ScoreResult
 from backend.scoring import score_label
 
@@ -79,6 +81,11 @@ def aggregate_results(
     confidences = Counter(
         str(row["confidence"]) for row in rows if row.get("confidence")
     )
+    extraction_sources = Counter(
+        str(row["extraction_source"])
+        for row in rows
+        if row.get("extraction_source")
+    )
     latencies = sorted(
         float(row["latency_ms"])
         for row in rows
@@ -100,6 +107,10 @@ def aggregate_results(
         "confidences": {
             level: confidences[level] for level in ("high", "medium", "low")
         },
+        "extraction_sources": {
+            source: extraction_sources[source]
+            for source in ("vision", "ocr", "merged")
+        },
         "rated": rated,
         "unrated": len(rows) - rated,
         "mean_latency_ms": sum(latencies) / len(latencies) if latencies else 0.0,
@@ -118,6 +129,8 @@ def _cache_path(kind: str, file_hash: str) -> Path:
         "ocr": OCR_CACHE_VERSION,
         "extraction": EXTRACTION_PROMPT_VERSION,
     }
+    if kind == "vision":
+        return CACHE_DIRECTORY / f"vision_{file_hash}.json"
     return CACHE_DIRECTORY / f"{kind}_{file_hash}_{cache_versions[kind]}.json"
 
 
@@ -205,6 +218,22 @@ class _LlmThrottle:
         with patch.object(llm, "get_client", return_value=proxy):
             return llm.chat_json(*args, **kwargs)
 
+    def call_with_images(self, *args: object, **kwargs: object) -> ExtractedLabel:
+        """Call the shared multimodal JSON helper with throttling."""
+        client = llm.get_client()
+        create = client.chat.completions.create
+        proxy = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=lambda *call_args, **call_kwargs: self.create_completion(
+                        create, *call_args, **call_kwargs
+                    )
+                )
+            )
+        )
+        with patch.object(llm, "get_client", return_value=proxy):
+            return llm.chat_json_with_images(*args, **kwargs)
+
 
 def _cached_extraction(
     text: str, image_hashes: Sequence[str], use_cache: bool, throttle: _LlmThrottle
@@ -227,6 +256,50 @@ def _cached_extraction(
     if use_cache:
         _write_cache(cache_path, result.model_dump())
     return result
+
+
+def _cached_vision(
+    images: list[bytes],
+    image_hashes: Sequence[str],
+    use_cache: bool,
+    throttle: _LlmThrottle,
+) -> ExtractedLabel:
+    """Cache vision results by image content, model, and prompt version."""
+    settings = get_settings()
+    cache_key = _vision_cache_key(
+        image_hashes,
+        settings.groq_vision_model,
+        vision.vision_prompt_fingerprint(),
+    )
+    cache_path = _cache_path("vision", cache_key)
+    if use_cache:
+        cached = _read_cache(cache_path)
+        if isinstance(cached, dict):
+            try:
+                return ExtractedLabel.model_validate(cached)
+            except ValidationError:
+                logger.warning("Ignoring invalid vision cache file: %s", cache_path.name)
+
+    with patch.object(vision, "chat_json_with_images", throttle.call_with_images):
+        result = vision.extract_label_from_images(images)
+    if use_cache:
+        _write_cache(cache_path, result.model_dump())
+    return result
+
+
+def _vision_cache_key(
+    image_hashes: Sequence[str], model_name: str, prompt_version: str
+) -> str:
+    """Hash all inputs that can change a vision extraction result."""
+    cache_data = json.dumps(
+        {
+            "image_hashes": list(image_hashes),
+            "model": model_name,
+            "prompt_version": prompt_version,
+        },
+        sort_keys=True,
+    )
+    return _file_hash(cache_data.encode("utf-8"))
 
 
 def _parse_reference(value: str) -> float | None:
@@ -274,9 +347,12 @@ def _record_failure(
 
 
 def _run_product(
-    source: Mapping[str, str], use_cache: bool, throttle: _LlmThrottle
+    source: Mapping[str, str],
+    use_cache: bool,
+    throttle: _LlmThrottle,
+    strategy: ImageStrategy = "auto",
 ) -> tuple[dict[str, object], str]:
-    """Run OCR and analysis services for one dataset row."""
+    """Run the selected extraction strategy for one dataset row."""
     started_at = time.perf_counter()
     product_id = source.get("id", "")
     barcode = source.get("barcode", "")
@@ -284,39 +360,140 @@ def _run_product(
     image_texts: dict[str, str] = {}
     image_confidences: list[float] = []
     image_hashes: list[str] = []
-
-    for image_type in ("nutrition", "ingredients"):
-        image_path = IMAGE_DIRECTORY / f"{product_id}_{barcode}_{image_type}.jpg"
-        try:
-            ocr_result, image_hash = _cached_ocr(image_path, use_cache)
-            image_texts[image_type] = ocr_result.text
-            image_confidences.append(ocr_result.mean_confidence)
-            image_hashes.append(image_hash)
-        except (OSError, RuntimeError, ValueError) as exc:
-            _record_failure(failures, f"ocr:{image_type}", exc)
-            image_hashes.append("missing")
-
-    ocr_text = "\n\n".join(
-        text for text in (image_texts.get("nutrition"), image_texts.get("ingredients"))
-        if text
-    )
+    ocr_text = ""
     extracted: ExtractedLabel | None = None
     score: ScoreResult | None = None
-    if not ocr_text:
-        failures.append(("ocr", "No usable OCR text from either image."))
+    extraction_source = ""
+
+    if strategy == "ocr":
+        for image_type in ("nutrition", "ingredients"):
+            image_path = IMAGE_DIRECTORY / f"{product_id}_{barcode}_{image_type}.jpg"
+            try:
+                ocr_result, image_hash = _cached_ocr(image_path, use_cache)
+                image_texts[image_type] = ocr_result.text
+                image_confidences.append(ocr_result.mean_confidence)
+                image_hashes.append(image_hash)
+            except (OSError, RuntimeError, ValueError) as exc:
+                _record_failure(failures, f"ocr:{image_type}", exc)
+                image_hashes.append("missing")
+
+        ocr_text = "\n\n".join(
+            text
+            for text in (image_texts.get("nutrition"), image_texts.get("ingredients"))
+            if text
+        )
+        if not ocr_text:
+            failures.append(("ocr", "No usable OCR text from either image."))
+        else:
+            try:
+                extracted = _cached_extraction(
+                    ocr_text, image_hashes, use_cache, throttle
+                )
+                extraction_source = "ocr"
+            except (
+                HTTPException,
+                OpenAIError,
+                OSError,
+                RuntimeError,
+                TypeError,
+                ValidationError,
+                ValueError,
+            ) as exc:
+                _record_failure(failures, "extraction", exc)
     else:
-        try:
-            extracted = _cached_extraction(ocr_text, image_hashes, use_cache, throttle)
-        except (
-            HTTPException,
-            OpenAIError,
-            OSError,
-            RuntimeError,
-            TypeError,
-            ValidationError,
-            ValueError,
-        ) as exc:
-            _record_failure(failures, "extraction", exc)
+        image_paths: list[tuple[str, Path]] = []
+        images: list[bytes] = []
+        vision_hashes: list[str] = []
+        for image_type in ("nutrition", "ingredients"):
+            image_path = IMAGE_DIRECTORY / f"{product_id}_{barcode}_{image_type}.jpg"
+            try:
+                image_bytes = image_path.read_bytes()
+                images.append(image_bytes)
+                image_paths.append((image_type, image_path))
+                image_hash = _file_hash(image_bytes)
+                vision_hashes.append(image_hash)
+                image_hashes.append(image_hash)
+            except OSError as exc:
+                _record_failure(failures, f"image:{image_type}", exc)
+                image_hashes.append("missing")
+
+        vision_label: ExtractedLabel | None = None
+        if get_settings().vision_enabled:
+            if images:
+                try:
+                    vision_label = _cached_vision(
+                        images, vision_hashes, use_cache, throttle
+                    )
+                except (
+                    HTTPException,
+                    OpenAIError,
+                    OSError,
+                    RuntimeError,
+                    TypeError,
+                    ValidationError,
+                    ValueError,
+                ) as exc:
+                    _record_failure(failures, "vision", exc)
+            else:
+                failures.append(("vision", "No readable image files."))
+        elif strategy == "vision":
+            failures.append(("vision", "Vision extraction is disabled."))
+
+        if strategy == "vision":
+            extracted = vision_label
+            extraction_source = "vision" if extracted is not None else ""
+        elif (
+            vision_label is not None
+            and score_label(vision_label).rated
+        ):
+            extracted = vision_label
+            extraction_source = "vision"
+        else:
+            for image_type, image_path in image_paths:
+                try:
+                    ocr_result, _ = _cached_ocr(image_path, use_cache)
+                    image_texts[image_type] = ocr_result.text
+                    image_confidences.append(ocr_result.mean_confidence)
+                except (OSError, RuntimeError, ValueError) as exc:
+                    _record_failure(failures, f"ocr:{image_type}", exc)
+
+            ocr_text = "\n\n".join(
+                text
+                for text in (
+                    image_texts.get("nutrition"),
+                    image_texts.get("ingredients"),
+                )
+                if text
+            )
+            if not ocr_text:
+                failures.append(("ocr", "No usable OCR text from either image."))
+                if vision_label is not None:
+                    extracted = vision_label
+                    extraction_source = "vision"
+            else:
+                try:
+                    ocr_label = _cached_extraction(
+                        ocr_text, image_hashes, use_cache, throttle
+                    )
+                    if vision_label is None:
+                        extracted = ocr_label
+                        extraction_source = "ocr"
+                    else:
+                        extracted = merge_labels(vision_label, ocr_label)
+                        extraction_source = "merged"
+                except (
+                    HTTPException,
+                    OpenAIError,
+                    OSError,
+                    RuntimeError,
+                    TypeError,
+                    ValidationError,
+                    ValueError,
+                ) as exc:
+                    _record_failure(failures, "extraction", exc)
+                    if vision_label is not None:
+                        extracted = vision_label
+                        extraction_source = "vision"
 
     if extracted is not None:
         try:
@@ -352,6 +529,7 @@ def _run_product(
         "barcode": barcode,
         "product_name": product_name,
         "brand": source.get("brand", ""),
+        "extraction_source": extraction_source,
         "rated": score.rated if score is not None else False,
         "unrated_reason": score.unrated_reason if score is not None else "",
         "reference_issues": "; ".join(
@@ -381,7 +559,7 @@ def _run_product(
 
 def _csv_columns() -> list[str]:
     """Return stable output CSV columns."""
-    columns = ["id", "barcode", "product_name", "brand"]
+    columns = ["id", "barcode", "product_name", "brand", "extraction_source"]
     for field in FIELD_NAMES:
         columns.extend(
             [
@@ -527,6 +705,21 @@ def _write_report(
     lines.extend(
         [
             "",
+            "## Extraction sources",
+            "",
+            "| Source | Products |",
+            "|---|---:|",
+        ]
+    )
+    extraction_sources = summary["extraction_sources"]
+    assert isinstance(extraction_sources, dict)
+    lines.extend(
+        f"| {source} | {extraction_sources[source]} |"
+        for source in ("vision", "ocr", "merged")
+    )
+    lines.extend(
+        [
+            "",
             "## Grade distribution",
             "",
             "| Grade | Products |",
@@ -607,6 +800,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--no-cache", action="store_true", help="do not read or write evaluation cache"
     )
+    parser.add_argument(
+        "--strategy",
+        choices=("ocr", "vision", "auto"),
+        default="auto",
+        help="image extraction strategy (default: auto)",
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
 
@@ -620,7 +819,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ocr_texts: dict[str, str] = {}
     throttle = _LlmThrottle()
     for source in source_rows:
-        row, ocr_text = _run_product(source, not args.no_cache, throttle)
+        row, ocr_text = _run_product(
+            source, not args.no_cache, throttle, strategy=args.strategy
+        )
         results.append(row)
         ocr_texts[str(row["id"])] = ocr_text
 

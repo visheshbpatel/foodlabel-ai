@@ -1,6 +1,7 @@
 """Shared Groq client and validated JSON chat helper."""
 
 import json
+from collections.abc import Sequence
 from functools import lru_cache
 from typing import TypeVar
 
@@ -25,16 +26,21 @@ def get_client() -> OpenAI:
     )
 
 
-def chat_json(system: str, user: str, response_model: type[ModelT]) -> ModelT:
-    """Request JSON from Groq and validate it, retrying once if invalid."""
+def _chat_json(
+    system: str,
+    user_content: str | list[dict[str, object]],
+    response_model: type[ModelT],
+    model: str,
+) -> ModelT:
+    """Request model JSON and validate it, retrying once if invalid."""
     messages = [
         {"role": "system", "content": system},
-        {"role": "user", "content": user},
+        {"role": "user", "content": user_content},
     ]
 
     for attempt in range(2):
         response = get_client().chat.completions.create(
-            model=get_settings().groq_model,
+            model=model,
             temperature=0.2,
             response_format={"type": "json_object"},
             messages=messages,
@@ -61,3 +67,27 @@ def chat_json(system: str, user: str, response_model: type[ModelT]) -> ModelT:
             )
 
     raise HTTPException(502, "The model returned invalid JSON. Try again.")
+
+
+def chat_json(system: str, user: str, response_model: type[ModelT]) -> ModelT:
+    """Request JSON from the configured text model and validate it."""
+    return _chat_json(system, user, response_model, get_settings().groq_model)
+
+
+def chat_json_with_images(
+    system: str,
+    user: str,
+    images: Sequence[str],
+    response_model: type[ModelT],
+    model: str,
+) -> ModelT:
+    """Request JSON from a vision model using base64 data-URL images."""
+    content: list[dict[str, object]] = [{"type": "text", "text": user}]
+    content.extend(
+        {
+            "type": "image_url",
+            "image_url": {"url": image},
+        }
+        for image in images
+    )
+    return _chat_json(system, content, response_model, model)

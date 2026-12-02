@@ -93,3 +93,33 @@ def test_chat_json_raises_502_after_second_invalid_response(monkeypatch) -> None
 
     assert error.value.status_code == 502
     assert completion.call_count == 2
+
+
+def test_chat_json_with_images_sends_multimodal_json_request(monkeypatch) -> None:
+    """The vision helper uses the selected model, images, and JSON mode."""
+    completion = Mock(return_value=_response('{"ingredients": ["oats"]}'))
+    fake_client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=completion))
+    )
+    monkeypatch.setattr(llm, "get_client", lambda: fake_client)
+
+    result = llm.chat_json_with_images(
+        "system",
+        "read the label",
+        ["data:image/jpeg;base64,abc"],
+        ExtractedLabel,
+        "vision-model",
+    )
+
+    request = completion.call_args.kwargs
+    assert result.ingredients == ["oats"]
+    assert request["model"] == "vision-model"
+    assert request["temperature"] == 0.2
+    assert request["response_format"] == {"type": "json_object"}
+    assert request["messages"][1]["content"] == [
+        {"type": "text", "text": "read the label"},
+        {
+            "type": "image_url",
+            "image_url": {"url": "data:image/jpeg;base64,abc"},
+        },
+    ]
