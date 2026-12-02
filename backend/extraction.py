@@ -5,7 +5,7 @@ import json
 from .llm import chat_json
 from .schemas import ExtractedLabel, NutritionFacts
 
-EXTRACTION_PROMPT_VERSION = "v1"
+EXTRACTION_PROMPT_VERSION = "v2"
 EXTRACTION_SYSTEM_PROMPT = f"""You are a food-label data extractor. Read noisy OCR
 text from a packaged-food label and return ONLY a JSON object matching this
 Pydantic schema:
@@ -20,6 +20,12 @@ Rules:
   "Emulsifier (INS 322)". Keep INS/E numbers such as "INS 330" exactly.
 - Set nutrition.basis to per_100g, per_100ml, per_serving, or unknown based on
   the stated basis ("per 100 g", "per 100 ml", or "per serving").
+- If the label shows several columns (such as per 100 g, per serving, and
+  % RDA), always extract the per 100 g or per 100 ml column, set basis
+  accordingly, and never mix values from different columns.
+- Preserve decimal points exactly as printed. If a value looks implausible
+  (for example 229 g of sugars per 100 g), return null for that value and
+  explain the issue in extraction_notes.
 - Extract salt in salt_g and sodium in sodium_mg. If sodium is absent and salt
   is present, set sodium_mg to salt_g * 400 and add a clear conversion note to
   extraction_notes. Do not replace printed sodium with converted salt.
@@ -44,6 +50,17 @@ _NON_NEGATIVE_FIELDS = (
     "sodium_mg",
     "serving_size_g",
 )
+_PER_100G_MASS_FIELDS = (
+    "protein_g",
+    "carbs_g",
+    "sugars_g",
+    "added_sugars_g",
+    "fat_g",
+    "saturated_fat_g",
+    "trans_fat_g",
+    "fibre_g",
+    "salt_g",
+)
 
 
 def _add_note(notes: list[str], note: str) -> None:
@@ -62,6 +79,16 @@ def _post_process(label: ExtractedLabel) -> ExtractedLabel:
         if value is not None and value < 0:
             nutrition_values[field] = None
             _add_note(notes, f"Negative {field} value discarded.")
+
+    if label.nutrition.basis in {"per_100g", "per_100ml"}:
+        for field in _PER_100G_MASS_FIELDS:
+            value = nutrition_values[field]
+            if value is not None and value > 100:
+                nutrition_values[field] = None
+                _add_note(
+                    notes,
+                    f"Per-100 g/ml {field} value over 100 g discarded.",
+                )
 
     percent = label.claimed_fruit_veg_percent
     if percent is not None and percent < 0:
@@ -87,6 +114,28 @@ def _post_process(label: ExtractedLabel) -> ExtractedLabel:
     ):
         nutrition_values["energy_kcal"] = nutrition_values["energy_kj"] / 4.184
         _add_note(notes, "Energy in kcal converted from kJ using 1 kcal = 4.184 kJ.")
+
+    energy_kcal = nutrition_values["energy_kcal"]
+    protein = nutrition_values["protein_g"]
+    carbs = nutrition_values["carbs_g"]
+    fat = nutrition_values["fat_g"]
+    if (
+        energy_kcal is not None
+        and protein is not None
+        and carbs is not None
+        and fat is not None
+    ):
+        macro_energy = 4 * (protein + carbs) + 9 * fat
+        if (
+            macro_energy == 0 and energy_kcal != 0
+        ) or (
+            macro_energy > 0
+            and abs(energy_kcal - macro_energy) / macro_energy > 0.35
+        ):
+            _add_note(
+                notes,
+                "Energy does not match the macronutrients; a value may be misread",
+            )
 
     sugars = nutrition_values["sugars_g"]
     carbs = nutrition_values["carbs_g"]

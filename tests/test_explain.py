@@ -91,3 +91,26 @@ def test_explain_result_uses_deterministic_fallback_on_llm_failure(monkeypatch) 
     assert "sugars (5 points)" in result
     assert "High sugars" in result
     assert "portion size" in result
+
+
+def test_unrated_explanation_is_deterministic_and_does_not_call_llm(monkeypatch) -> None:
+    """Unrated results receive retake guidance without a model call."""
+    chat_json = Mock(side_effect=AssertionError("LLM must not be called"))
+    monkeypatch.setattr(explain, "chat_json", chat_json)
+    score = ScoreResult(
+        score_0_100=None,
+        grade="N/A",
+        rated=False,
+        unrated_reason=(
+            "Could not read enough of the label (missing: energy). "
+            "Retake a clearer photo of the nutrition table."
+        ),
+    )
+    flags = [Flag(name="Contains peanuts", category="allergen", severity="warning")]
+
+    result = explain.explain_result(ExtractedLabel(), score, flags)
+
+    assert "N/A / could not rate" in result
+    assert "Retake a clearer photo" in result
+    assert "Contains peanuts" in result
+    chat_json.assert_not_called()

@@ -114,25 +114,31 @@ def test_analyze_image_returns_analysis_response(monkeypatch) -> None:
     assert response.headers["x-process-time-ms"]
 
 
-def test_analyze_text_with_sparse_nutrition_returns_low_confidence(monkeypatch) -> None:
-    """Sparse nutrition data still returns an analysis with low confidence."""
+def test_analyze_text_with_sparse_nutrition_is_unrated_without_llm(monkeypatch) -> None:
+    """Sparse nutrition returns an explicit unrated response without explanation LLM."""
     monkeypatch.setattr(
         extraction,
         "chat_json",
         lambda *_args: ExtractedLabel(nutrition=NutritionFacts(basis="per_100g")),
     )
+    explanation_chat = Mock(
+        side_effect=AssertionError("Unrated results must not call the LLM")
+    )
     monkeypatch.setattr(
         explain,
         "chat_json",
-        lambda *_args: explain._Explanation(
-            explanation="The available data is limited."
-        ),
+        explanation_chat,
     )
 
     response = client.post("/analyze/text", json={"text": "A short label"})
 
     assert response.status_code == 200
     assert response.json()["score"]["confidence"] == "low"
+    assert response.json()["score"]["rated"] is False
+    assert response.json()["score"]["grade"] == "N/A"
+    assert response.json()["score"]["score_0_100"] is None
+    assert "Retake a clearer photo" in response.json()["explanation"]
+    explanation_chat.assert_not_called()
 
 
 def test_analyze_text_survives_explanation_fallback(monkeypatch) -> None:

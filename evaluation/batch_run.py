@@ -30,6 +30,7 @@ from backend.scoring import score_label
 
 logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent
+OCR_CACHE_VERSION = "v1"
 DATASET_PATH = ROOT / "dataset" / "labels.csv"
 IMAGE_DIRECTORY = ROOT / "dataset" / "images"
 CACHE_DIRECTORY = ROOT / "cache"
@@ -88,12 +89,19 @@ def aggregate_results(
         if latencies
         else 0.0
     )
+    rated = sum(
+        row.get("rated") is True
+        or str(row.get("rated", "")).casefold() in {"true", "yes", "1"}
+        for row in rows
+    )
     return {
         "fields": fields,
         "grades": {grade: grades[grade] for grade in "ABCDE"},
         "confidences": {
             level: confidences[level] for level in ("high", "medium", "low")
         },
+        "rated": rated,
+        "unrated": len(rows) - rated,
         "mean_latency_ms": sum(latencies) / len(latencies) if latencies else 0.0,
         "p95_latency_ms": p95_latency,
     }
@@ -105,10 +113,12 @@ def _file_hash(data: bytes) -> str:
 
 
 def _cache_path(kind: str, file_hash: str) -> Path:
-    """Build a cache path scoped to the current extraction prompt version."""
-    return CACHE_DIRECTORY / (
-        f"{kind}_{file_hash}_{EXTRACTION_PROMPT_VERSION}.json"
-    )
+    """Build a cache path using independent OCR and extraction versions."""
+    cache_versions = {
+        "ocr": OCR_CACHE_VERSION,
+        "extraction": EXTRACTION_PROMPT_VERSION,
+    }
+    return CACHE_DIRECTORY / f"{kind}_{file_hash}_{cache_versions[kind]}.json"
 
 
 def _read_cache(path: Path) -> object | None:
@@ -225,6 +235,30 @@ def _parse_reference(value: str) -> float | None:
     return float(stripped) if stripped else None
 
 
+def _reference_issues(
+    references: Mapping[str, float | None], product_name: str
+) -> dict[str, str]:
+    """Identify implausible reference fields that must not affect accuracy."""
+    issues = {
+        field: "over 100 g"
+        for field, value in references.items()
+        if field.endswith("_g") and value is not None and value > 100
+    }
+    sodium = references.get("sodium_mg")
+    if (
+        sodium is not None
+        and sodium > 5000
+        and "salt" not in product_name.casefold()
+    ):
+        issues["sodium_mg"] = "over 5000 mg for a non-salt product"
+
+    energy = references.get("energy_kcal")
+    sugars = references.get("sugars_g")
+    if energy is not None and sugars is not None and energy < 3.5 * sugars:
+        issues["energy_kcal"] = "below 3.5 times the sugar reference"
+    return issues
+
+
 def _display_number(value: float | None) -> str:
     """Format optional numeric data compactly for CSV output."""
     return "" if value is None else f"{value:g}"
@@ -297,12 +331,18 @@ def _run_product(
     references = {
         field: _parse_reference(source.get(field, "")) for field in FIELD_NAMES
     }
+    product_name = source.get("product_name", "")
+    reference_issues = _reference_issues(references, product_name)
     comparisons: dict[str, str] = {}
     for field in FIELD_NAMES:
         extracted_value = (
             getattr(extracted.nutrition, field) if extracted is not None else None
         )
-        comparisons[field] = compare_value(extracted_value, references[field])
+        comparisons[field] = (
+            "not_evaluated"
+            if field in reference_issues
+            else compare_value(extracted_value, references[field])
+        )
 
     mean_confidence = (
         sum(image_confidences) / len(image_confidences) if image_confidences else None
@@ -310,8 +350,14 @@ def _run_product(
     row: dict[str, object] = {
         "id": product_id,
         "barcode": barcode,
-        "product_name": source.get("product_name", ""),
+        "product_name": product_name,
         "brand": source.get("brand", ""),
+        "rated": score.rated if score is not None else False,
+        "unrated_reason": score.unrated_reason if score is not None else "",
+        "reference_issues": "; ".join(
+            f"{field}={references[field]:g} ({reason})"
+            for field, reason in reference_issues.items()
+        ),
     }
     for field in FIELD_NAMES:
         row[f"extracted_{field}"] = _display_number(
@@ -347,6 +393,9 @@ def _csv_columns() -> list[str]:
     return columns + [
         "grade",
         "score",
+        "rated",
+        "unrated_reason",
+        "reference_issues",
         "confidence",
         "ocr_mean_confidence",
         "latency_ms",
@@ -450,6 +499,28 @@ def _write_report(
             f"| {stats['matches']} / {stats['evaluated']} |"
         )
 
+    lines.extend(
+        [
+            "",
+            "## Rated vs unrated",
+            "",
+            f"- Rated: {summary['rated']} of {total_products}",
+            f"- Unrated: {summary['unrated']} of {total_products}",
+            "",
+            "## Reference data issues",
+            "",
+        ]
+    )
+    issue_rows = [row for row in rows if row.get("reference_issues")]
+    if issue_rows:
+        for row in issue_rows:
+            name = str(row.get("product_name", "")).replace("|", r"\|")
+            lines.append(
+                f"- {name} ({row.get('id', '')}): {row['reference_issues']}"
+            )
+    else:
+        lines.append("No invalid reference values detected.")
+
     grades = summary["grades"]
     confidences = summary["confidences"]
     assert isinstance(grades, dict) and isinstance(confidences, dict)
@@ -518,6 +589,7 @@ def _write_report(
     )
     print(f"Wrote {csv_path}")
     print(f"Wrote {RESULTS_DIRECTORY / 'latest.md'}")
+    print(f"Rated: {summary['rated']}; unrated: {summary['unrated']}")
 
 
 def _positive_limit(value: str) -> int:
