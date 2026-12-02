@@ -66,4 +66,5 @@ class AnalysisResponse(BaseModel):
     flags: list[Flag] = Field(default_factory=list)
     explanation: str | None = None
     raw_ocr_text: str = ""
+    extraction_source: Literal["vision", "ocr", "merged", "text"] = "text"
     disclaimer: str = "General guidance only, not medical advice."

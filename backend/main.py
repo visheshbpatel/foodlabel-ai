@@ -11,8 +11,8 @@ from .config import get_settings
 from .explain import explain_result
 from .extraction import extract_label
 from .flags import match_flags
-from .ocr import extract_text
-from .schemas import AnalysisResponse, Flag, ScoreResult
+from .pipeline import ExtractionSource, extract_image_label
+from .schemas import AnalysisResponse, ExtractedLabel, Flag, ScoreResult
 from .scoring import score_label
 
 app = FastAPI(title="FoodLabel AI", version="0.1.0")
@@ -58,6 +58,13 @@ def _run_analysis(text: str) -> AnalysisResponse:
     finally:
         _log_stage_duration("extraction", started_at)
 
+    return _assemble_analysis(extracted, text, "text")
+
+
+def _assemble_analysis(
+    extracted: ExtractedLabel, text: str, extraction_source: ExtractionSource
+) -> AnalysisResponse:
+    """Run scoring, flags, and explanation for an extracted label."""
     started_at = perf_counter()
     try:
         score: ScoreResult = score_label(extracted)
@@ -83,6 +90,7 @@ def _run_analysis(text: str) -> AnalysisResponse:
         flags=flags,
         explanation=explanation,
         raw_ocr_text=text,
+        extraction_source=extraction_source,
         disclaimer=DISCLAIMER,
     )
 
@@ -102,20 +110,19 @@ async def analyze_image(file: Annotated[UploadFile, File()]) -> AnalysisResponse
     image_bytes = await file.read(max_bytes + 1)
     if len(image_bytes) > max_bytes:
         raise HTTPException(413, "The uploaded image exceeds the size limit.")
-    started_at = perf_counter()
     try:
-        ocr_result = extract_text(image_bytes)
+        extraction_result = extract_image_label([image_bytes])
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    finally:
-        _log_stage_duration("ocr", started_at)
-    if ocr_result.mean_confidence < 40 or len(ocr_result.text.split()) < 15:
-        raise HTTPException(
-            422,
-            "Photo too blurry or dark. Retake with the nutrition table filling the frame.",
-        )
-    text = ocr_result.text
-    return _run_analysis(text)
+    except HTTPException:
+        raise
+    except (OpenAIError, OSError, RuntimeError, TypeError) as exc:
+        raise HTTPException(502, "Image extraction failed.") from exc
+    return _assemble_analysis(
+        extraction_result.label,
+        extraction_result.ocr_text,
+        extraction_result.source,
+    )
 
 
 @app.post("/analyze/text", response_model=AnalysisResponse)

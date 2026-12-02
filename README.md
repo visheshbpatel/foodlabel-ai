@@ -2,6 +2,8 @@
 
 AI-powered food label and nutrition analysis. Upload a photo of a food label (or paste its text) and get ingredients, allergens, additives of concern, a health score and a verdict.
 
+Uploaded label photos are sent to Groq for analysis.
+
 **Stack:** FastAPI · Tesseract OCR · Groq (OpenAI-compatible LLM API) · Streamlit prototype
 
 ## Structure

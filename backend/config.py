@@ -18,6 +18,10 @@ class Settings(BaseSettings):
 
     groq_api_key: str | None = None
     groq_model: str = "openai/gpt-oss-120b"
+    groq_vision_model: str = "qwen/qwen3.8-27b"
+    vision_enabled: bool = True
+    vision_max_image_side: int = Field(default=1600, gt=0)
+    vision_jpeg_quality: int = Field(default=85, ge=1, le=100)
     max_upload_mb: int = Field(default=8, gt=0)
     allowed_origins: list[str] = Field(default_factory=lambda: ["*"])
 
