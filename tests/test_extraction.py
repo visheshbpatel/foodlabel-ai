@@ -117,11 +117,13 @@ def test_extract_label_uses_fixture_ocr_and_schema(
 
 def test_extraction_prompt_is_versioned_and_contains_schema() -> None:
     """The prompt describes the extraction rules and embeds the current schema."""
-    assert extraction.EXTRACTION_PROMPT_VERSION == "v1"
+    assert extraction.EXTRACTION_PROMPT_VERSION == "v2"
     assert '"extraction_notes"' in extraction.EXTRACTION_SYSTEM_PROMPT
     assert '"salt_g"' in extraction.EXTRACTION_SYSTEM_PROMPT
     assert "1 kcal = 4.184 kJ" in extraction.EXTRACTION_SYSTEM_PROMPT
     assert "never guess" in extraction.EXTRACTION_SYSTEM_PROMPT
+    assert "never mix values from different columns" in extraction.EXTRACTION_SYSTEM_PROMPT
+    assert "Preserve decimal points exactly" in extraction.EXTRACTION_SYSTEM_PROMPT
 
 
 def test_extract_label_converts_salt_to_sodium_and_kcal_to_kj(monkeypatch) -> None:
@@ -166,6 +168,48 @@ def test_post_process_clamps_negatives_dedupes_and_notes_inconsistencies(
     assert any("Negative sodium_mg" in note for note in extracted.extraction_notes)
     assert any("Negative claimed" in note for note in extracted.extraction_notes)
     assert any("Sugars exceed carbohydrates" in note for note in extracted.extraction_notes)
+
+
+def test_post_process_discards_mass_values_over_100g() -> None:
+    """Per-100 g mass values above 100 are removed and documented."""
+    extracted = extraction._post_process(
+        ExtractedLabel(
+            nutrition=NutritionFacts(
+                sugars_g=229,
+                protein_g=101,
+                saturated_fat_g=4,
+                basis="per_100g",
+            )
+        )
+    )
+
+    assert extracted.nutrition.sugars_g is None
+    assert extracted.nutrition.protein_g is None
+    assert extracted.nutrition.saturated_fat_g == 4
+    assert any("sugars_g value over 100 g" in note for note in extracted.extraction_notes)
+    assert any("protein_g value over 100 g" in note for note in extracted.extraction_notes)
+
+
+def test_post_process_keeps_energy_and_notes_macro_mismatch() -> None:
+    """Energy inconsistencies are surfaced without discarding the printed value."""
+    extracted = extraction._post_process(
+        ExtractedLabel(
+            nutrition=NutritionFacts(
+                energy_kcal=500,
+                protein_g=10,
+                carbs_g=20,
+                fat_g=10,
+                basis="per_100g",
+            )
+        )
+    )
+
+    assert extracted.nutrition.energy_kcal == 500
+    assert any(
+        note
+        == "Energy does not match the macronutrients; a value may be misread"
+        for note in extracted.extraction_notes
+    )
 
 
 def test_data_completeness_counts_energy_as_one_key_nutrient() -> None:

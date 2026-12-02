@@ -38,8 +38,10 @@ class ExtractedLabel(BaseModel):
 class ScoreResult(BaseModel):
     """Deterministic health score and its component points."""
 
-    score_0_100: int = 0
-    grade: Literal["A", "B", "C", "D", "E"] = "E"
+    score_0_100: int | None = 0
+    grade: Literal["A", "B", "C", "D", "E", "N/A"] = "E"
+    rated: bool = True
+    unrated_reason: str | None = None
     negative_points: int = 0
     positive_points: int = 0
     breakdown: dict[str, int] = Field(default_factory=dict)

@@ -1,6 +1,9 @@
 """Focused tests for FoodLabel AI's reusable Streamlit render helpers."""
 
+from unittest.mock import MagicMock, Mock
+
 from backend.schemas import AnalysisResponse, Flag, NutritionFacts, ScoreResult
+from frontend import components
 from frontend.components import (
     build_breakdown_rows,
     missing_scored_nutrients,
@@ -78,3 +81,34 @@ def test_nutrition_table_rows_omit_missing_values_and_show_basis_fields() -> Non
         {"Nutrient": "Protein", "Amount": "4.5 g"},
         {"Nutrient": "Serving size", "Amount": "30 g"},
     ]
+
+
+def test_unrated_analysis_shows_retake_guidance_without_grade_badge(monkeypatch) -> None:
+    """Unrated results use a neutral state instead of the colored grade badge."""
+    streamlit = MagicMock()
+    streamlit.expander.return_value = MagicMock()
+    monkeypatch.setattr(components, "st", streamlit)
+    badge = Mock()
+    monkeypatch.setattr(components, "render_grade_badge", badge)
+    response = AnalysisResponse(
+        score=ScoreResult(
+            score_0_100=None,
+            grade="N/A",
+            rated=False,
+            unrated_reason=(
+                "Could not read enough of the label. "
+                "Retake a clearer photo of the nutrition table."
+            ),
+        )
+    )
+
+    components.render_analysis(response)
+
+    badge.assert_not_called()
+    rendered = " ".join(
+        str(call.args[0])
+        for call in streamlit.markdown.call_args_list
+        if call.args
+    )
+    assert "N/A / could not rate" in rendered
+    assert any("Retake a clearer photo" in str(call) for call in streamlit.caption.call_args_list)

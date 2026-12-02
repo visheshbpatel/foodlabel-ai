@@ -105,8 +105,26 @@ def _fallback_explanation(
     )
 
 
+def _unrated_explanation(flags: list[Flag], reason: str | None) -> str:
+    """Build a deterministic retake message for results that cannot be rated."""
+    flag_names = [flag.name for flag in flags if flag.name][:2]
+    flag_sentence = (
+        f"Label highlights: {', '.join(flag_names)}."
+        if flag_names
+        else "Label highlights are still shown below."
+    )
+    return (
+        "N/A / could not rate. "
+        f"{reason or 'Retake a clearer photo of the nutrition table.'} "
+        f"{flag_sentence}"
+    )
+
+
 def explain_result(label: ExtractedLabel, score: ScoreResult, flags: list[Flag]) -> str:
     """Explain a computed result without exposing raw label text to the LLM."""
+    if not score.rated or score.score_0_100 is None:
+        return _unrated_explanation(flags, score.unrated_reason)
+
     try:
         result = chat_json(
             _EXPLANATION_SYSTEM_PROMPT,

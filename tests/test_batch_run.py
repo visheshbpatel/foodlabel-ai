@@ -2,7 +2,13 @@
 
 import pytest
 
-from evaluation.batch_run import aggregate_results, compare_value
+from evaluation.batch_run import (
+    _cache_path,
+    _reference_issues,
+    _write_report,
+    aggregate_results,
+    compare_value,
+)
 
 
 @pytest.mark.parametrize(
@@ -32,6 +38,7 @@ def test_aggregate_results_calculates_accuracy_missing_and_distributions() -> No
             "grade": "A",
             "confidence": "high",
             "latency_ms": "10",
+            "rated": True,
         },
         {
             "energy_kcal_match": "mismatch",
@@ -39,6 +46,7 @@ def test_aggregate_results_calculates_accuracy_missing_and_distributions() -> No
             "grade": "B",
             "confidence": "medium",
             "latency_ms": "30",
+            "rated": False,
         },
         {
             "energy_kcal_match": "missing",
@@ -46,6 +54,7 @@ def test_aggregate_results_calculates_accuracy_missing_and_distributions() -> No
             "grade": "B",
             "confidence": "low",
             "latency_ms": "20",
+            "rated": True,
         },
     ]
 
@@ -64,5 +73,81 @@ def test_aggregate_results_calculates_accuracy_missing_and_distributions() -> No
     assert fields["sugars_g"]["accuracy"] == pytest.approx(0.5)
     assert summary["grades"] == {"A": 1, "B": 2, "C": 0, "D": 0, "E": 0}
     assert summary["confidences"] == {"high": 1, "medium": 1, "low": 1}
+    assert summary["rated"] == 2
+    assert summary["unrated"] == 1
     assert summary["mean_latency_ms"] == pytest.approx(20)
     assert summary["p95_latency_ms"] == pytest.approx(30)
+
+
+def test_reference_sanity_excludes_implausible_fields() -> None:
+    """Reference values outside basic nutrition bounds are listed by field."""
+    issues = _reference_issues(
+        {
+            "energy_kcal": 3.4,
+            "sugars_g": 25.5,
+            "saturated_fat_g": 4,
+            "sodium_mg": 5100,
+            "fibre_g": 2,
+            "protein_g": 101,
+        },
+        "Bourbon biscuits",
+    )
+
+    assert issues == {
+        "protein_g": "over 100 g",
+        "sodium_mg": "over 5000 mg for a non-salt product",
+        "energy_kcal": "below 3.5 times the sugar reference",
+    }
+
+
+def test_salt_product_is_exempt_from_high_sodium_reference_check() -> None:
+    """The high-sodium sanity rule permits products explicitly named salt."""
+    issues = _reference_issues(
+        {
+            "energy_kcal": None,
+            "sugars_g": None,
+            "saturated_fat_g": None,
+            "sodium_mg": 118000,
+            "fibre_g": None,
+            "protein_g": None,
+        },
+        "Tata Salt",
+    )
+
+    assert "sodium_mg" not in issues
+
+
+def test_extraction_prompt_version_does_not_invalidate_ocr_cache() -> None:
+    """Only extraction caches use the prompt version; OCR remains reusable."""
+    assert _cache_path("ocr", "digest").name == "ocr_digest_v1.json"
+    assert _cache_path("extraction", "digest").name == "extraction_digest_v2.json"
+
+
+def test_report_lists_rating_counts_and_reference_issues(tmp_path, monkeypatch) -> None:
+    """The report exposes unrated counts and excluded reference data."""
+    monkeypatch.setattr("evaluation.batch_run.RESULTS_DIRECTORY", tmp_path)
+    _write_report(
+        [
+            {
+                "id": "001",
+                "product_name": "Biscuit",
+                "grade": "N/A",
+                "score": "",
+                "rated": False,
+                "confidence": "low",
+                "latency_ms": "10",
+                "reference_issues": "energy_kcal=3.4 (below 3.5 times sugar)",
+            }
+        ],
+        {},
+        hand_verified=0,
+        total_products=1,
+    )
+
+    report = (tmp_path / "latest.md").read_text(encoding="utf-8")
+
+    assert "## Rated vs unrated" in report
+    assert "- Rated: 0 of 1" in report
+    assert "- Unrated: 1 of 1" in report
+    assert "## Reference data issues" in report
+    assert "Biscuit (001): energy_kcal=3.4" in report

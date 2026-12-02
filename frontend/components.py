@@ -228,45 +228,55 @@ def render_analysis(response: AnalysisResponse) -> None:
         st.subheader(label.product_name)
 
     if score is not None:
-        grade_column, score_column = st.columns(2, vertical_alignment="center")
-        with grade_column:
-            render_grade_badge(score)
-        with score_column:
-            st.metric("Health score", f"{score.score_0_100}/100", border=True)
-            render_confidence_chip(score)
+        if score.rated and score.score_0_100 is not None:
+            grade_column, score_column = st.columns(2, vertical_alignment="center")
+            with grade_column:
+                render_grade_badge(score)
+            with score_column:
+                st.metric("Health score", f"{score.score_0_100}/100", border=True)
+                render_confidence_chip(score)
 
-        if score.confidence == "low":
-            missing = missing_scored_nutrients(response)
-            if missing:
-                reason = "The grade may be less reliable because these scored "
-                reason += "nutrients were not found: " + ", ".join(missing) + "."
-            elif label.nutrition.basis == "unknown":
-                reason = (
-                    "The nutrient values were available, but the serving basis "
-                    "could not be confirmed."
+            if score.confidence == "low":
+                missing = missing_scored_nutrients(response)
+                if missing:
+                    reason = "The grade may be less reliable because these scored "
+                    reason += "nutrients were not found: " + ", ".join(missing) + "."
+                elif label.nutrition.basis == "unknown":
+                    reason = (
+                        "The nutrient values were available, but the serving basis "
+                        "could not be confirmed."
+                    )
+                else:
+                    reason = (
+                        "The label did not provide enough information to make this "
+                        "grade reliable."
+                    )
+                st.warning(
+                    reason,
+                    title="Low confidence",
+                    icon=":material/priority_high:",
                 )
-            else:
-                reason = (
-                    "The label did not provide enough information to make this "
-                    "grade reliable."
-                )
-            st.warning(
-                reason,
-                title="Low confidence",
-                icon=":material/priority_high:",
+        else:
+            st.markdown("**N/A / could not rate**")
+            st.caption(
+                score.unrated_reason
+                or "Retake a clearer photo of the nutrition table."
             )
 
     if response.explanation:
         st.markdown(response.explanation)
 
-    st.subheader("Why this grade")
-    if score is not None:
+    if score is not None and score.rated and score.score_0_100 is not None:
+        st.subheader("Why this grade")
         st.caption(
             f"{score.negative_points} concern points · "
             f"{score.positive_points} beneficial points"
         )
         render_breakdown(score)
+    elif score is not None:
+        st.subheader("Rating status")
     else:
+        st.subheader("Why this grade")
         st.info("A grade could not be calculated from this label.")
 
     st.subheader("Label highlights")
