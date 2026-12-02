@@ -1,0 +1,4 @@
+id,barcode,product_name,brand,extracted_energy_kcal,reference_energy_kcal,energy_kcal_match,extracted_sugars_g,reference_sugars_g,sugars_g_match,extracted_saturated_fat_g,reference_saturated_fat_g,saturated_fat_g_match,extracted_sodium_mg,reference_sodium_mg,sodium_mg_match,extracted_fibre_g,reference_fibre_g,fibre_g_match,extracted_protein_g,reference_protein_g,protein_g_match,grade,score,confidence,ocr_mean_confidence,latency_ms,failure_stage,failure_reason
+001,8901719134845,Parle-G Biscuit,parle,,448,missing,,25.5,missing,,6.2,missing,,300,missing,,0.7,missing,,7,missing,B,73,low,27.4448,50.24,,
+002,8901719134852,Parle-G,parle,44,3.4,mismatch,25.5,25.5,match,6.2,6,match,120,0,mismatch,0,0,match,7.3,6.9,match,E,22,high,62.0618,39.72,,
+003,8901063139329,bourbon,britannia,492,492,match,37,37,match,9.8,7.7,mismatch,118,118000,mismatch,,,not_evaluated,4.79,4.7,match,E,29,medium,67.1619,37.55,,
