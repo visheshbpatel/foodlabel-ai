@@ -1,0 +1,16 @@
+id,barcode,product_name,brand,energy_kcal,sugars_g,saturated_fat_g,sodium_mg,fibre_g,protein_g,VERIFIED_AGAINST_PACK
+001,8901719134845,Parle-G Biscuit,parle,448,25.5,6.2,300,0.7,7,NO
+002,8901719134852,Parle-G,parle,3.4,25.5,6,0,0,6.9,NO
+003,8901063139329,bourbon,britannia,492,37,7.7,118000,,4.7,NO
+004,8902080000227,Sting Energy,pepsico,28,7,0,53,9,0,NO
+005,8906010500764,balaji wafers chataka pataka,balaji,514,2,12,868,4,7,NO
+006,8901063093522,Good Day - Cashew Cookies,britannia,512,22,11,0,0,7,NO
+007,8906010500559,Mung Dal,balaji,504,1,8,385,,22.7,NO
+008,8901764042911,Thums up,thums up,39,9.5,0,22,0,0,NO
+009,8906010500245,Balaji Wafers Masala Sev Murmura,balaji wafers,482,9.4,10.5,811,7,10.9,NO
+010,8906010500900,Wheelos Masala Flavour,balaji wafers,484,2,10,1423,0,7.5,NO
+011,8901764032912,Sprite,coca-cola,40,9.8,0,14,,0,NO
+012,7622202225512,Original Oreo,cadbury,483,38.9,9.7,420,,5.2,NO
+013,8904043901015,Tata Salt,tata,0,0,0,0,0,0,NO
+014,8901058000290,maggi,nestlé,,,,,,,NO
+015,3948764032912,Sprite,coca-cola,40,9.8,9.8,14,,0,NO
