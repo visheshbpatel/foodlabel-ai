@@ -2,7 +2,13 @@
 
 from unittest.mock import MagicMock, Mock
 
-from backend.schemas import AnalysisResponse, Flag, NutritionFacts, ScoreResult
+from backend.schemas import (
+    AnalysisResponse,
+    Flag,
+    NutritionFacts,
+    PersonalVerdict,
+    ScoreResult,
+)
 from frontend import components
 from frontend.components import (
     build_breakdown_rows,
@@ -112,3 +118,62 @@ def test_unrated_analysis_shows_retake_guidance_without_grade_badge(monkeypatch)
     )
     assert "N/A / could not rate" in rendered
     assert any("Retake a clearer photo" in str(call) for call in streamlit.caption.call_args_list)
+
+
+def test_personal_verdict_renders_colored_card_and_allergen_banner(monkeypatch) -> None:
+    """Personal results show a verdict alert and a separate red allergen banner."""
+    streamlit = MagicMock()
+    streamlit.container.return_value.__enter__.return_value = MagicMock()
+    monkeypatch.setattr(components, "st", streamlit)
+    personal = PersonalVerdict(
+        verdict="not_recommended",
+        headline="Not recommended: Contains milk.",
+        allergen_alerts=["Milk"],
+    )
+
+    components.render_personal_verdict(personal)
+
+    streamlit.error.assert_any_call(
+        personal.headline,
+        title="Not Recommended",
+    )
+    assert any(
+        call.kwargs.get("title") == "Allergen alert"
+        for call in streamlit.error.call_args_list
+    )
+
+
+def test_render_analysis_with_score_breakdown_and_personal_verdict(monkeypatch) -> None:
+    """A complete analysis renders without raising from its score chart."""
+    streamlit = MagicMock()
+    streamlit.columns.return_value = (MagicMock(), MagicMock())
+    monkeypatch.setattr(components, "st", streamlit)
+    response = AnalysisResponse(
+        extracted={
+            "product_name": "Example food",
+            "nutrition": {"basis": "per_100g"},
+        },
+        score=ScoreResult(
+            score_0_100=80,
+            grade="B",
+            rated=True,
+            negative_points=5,
+            positive_points=2,
+            breakdown={
+                "energy_kj": 1,
+                "sugars_g": 1,
+                "saturated_fat_g": 1,
+                "sodium_mg": 1,
+                "fibre_g": 1,
+                "protein_g": 1,
+                "fruit_veg_percent": 1,
+            },
+            confidence="high",
+        ),
+        personal=PersonalVerdict(
+            verdict="okay",
+            headline="This food may fit your preferences.",
+        ),
+    )
+
+    components.render_analysis(response)

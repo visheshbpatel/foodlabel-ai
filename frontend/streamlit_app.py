@@ -20,7 +20,7 @@ PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from backend.schemas import AnalysisResponse
+from backend.schemas import AnalysisResponse, UserProfile
 from frontend.components import render_analysis
 
 API_URL = os.getenv("API_URL", "http://localhost:8000").rstrip("/")
@@ -53,16 +53,83 @@ class InvalidAnalysisResponse(Exception):
     """The API response could not be validated against AnalysisResponse."""
 
 
+@st.cache_data(ttl=300)
+def _request_profile_options() -> dict[str, list[str]]:
+    """Fetch server-defined profile options for the preference form."""
+    response = requests.get(f"{API_URL}/meta/options", timeout=10)
+    if not response.ok:
+        raise BackendResponseError(response.status_code)
+    try:
+        payload = response.json()
+        if not isinstance(payload, dict) or any(
+            not isinstance(payload.get(key), list)
+            or not all(isinstance(value, str) for value in payload[key])
+            for key in ("allergens", "diets", "goals")
+        ):
+            raise ValueError("Invalid profile option payload.")
+        return {
+            "allergens": payload["allergens"],
+            "diets": payload["diets"],
+            "goals": payload["goals"],
+        }
+    except (KeyError, TypeError, ValueError) as exc:
+        raise InvalidAnalysisResponse from exc
+
+
+def _render_profile_form() -> UserProfile | None:
+    """Collect request-only profile preferences using API-provided choices."""
+    try:
+        options = _request_profile_options()
+    except (BackendResponseError, InvalidAnalysisResponse, requests.exceptions.RequestException):
+        with st.sidebar:
+            st.error("Personal preferences are unavailable; analysis still works.")
+        return None
+
+    with st.sidebar:
+        st.subheader("Your preferences")
+        with st.form("profile_preferences"):
+            allergens = st.multiselect(
+                "Allergens to avoid",
+                options["allergens"],
+                key="profile_allergens",
+            )
+            diet = st.selectbox(
+                "Diet",
+                options["diets"],
+                format_func=lambda value: value.replace("_", " ").title(),
+                key="profile_diet",
+            )
+            goals = st.multiselect(
+                "Food goals",
+                options["goals"],
+                format_func=lambda value: value.replace("_", " "),
+                key="profile_goals",
+            )
+            st.form_submit_button("Apply preferences")
+        st.caption("Preferences are used for this analysis, not saved by the API.")
+
+    profile = UserProfile(
+        allergens_to_avoid=allergens,
+        diet=diet,
+        goals=goals,
+    )
+    if not profile.allergens_to_avoid and profile.diet == "none" and not profile.goals:
+        return None
+    return profile
+
+
 def _request_analysis(
     endpoint: str,
     *,
-    files: dict[str, tuple[str, bytes, str]] | None = None,
-    json_body: dict[str, str] | None = None,
+    files: list[tuple[str, tuple[str, bytes, str]]] | None = None,
+    data: dict[str, str] | None = None,
+    json_body: dict[str, object] | None = None,
 ) -> AnalysisResponse:
     """Send an analysis request and validate its response schema."""
     response = requests.post(
         f"{API_URL}{endpoint}",
         files=files,
+        data=data,
         json=json_body,
         timeout=60,
     )
@@ -77,8 +144,9 @@ def _request_analysis(
 def _request_with_progress(
     endpoint: str,
     *,
-    files: dict[str, tuple[str, bytes, str]] | None = None,
-    json_body: dict[str, str] | None = None,
+    files: list[tuple[str, tuple[str, bytes, str]]] | None = None,
+    data: dict[str, str] | None = None,
+    json_body: dict[str, object] | None = None,
 ) -> AnalysisResponse:
     """Run a request while showing the expected analysis stages."""
     started_at = time.monotonic()
@@ -89,6 +157,7 @@ def _request_with_progress(
                 _request_analysis,
                 endpoint,
                 files=files,
+                data=data,
                 json_body=json_body,
             )
             while not future.done():
@@ -213,6 +282,9 @@ def main() -> None:
     st.session_state.setdefault("active_analysis", None)
     st.title("FoodLabel AI")
     st.caption("Understand what’s inside your packaged food—one label at a time.")
+    profile = _render_profile_form()
+    profile_data = {"profile": profile.model_dump_json()} if profile else None
+    profile_json = profile.model_dump(mode="json") if profile else None
 
     photo_tab, upload_tab, text_tab = st.tabs(["Take photo", "Upload", "Paste text"])
     submitted = False
@@ -239,13 +311,14 @@ def main() -> None:
             try:
                 result = _request_with_progress(
                     "/analyze/image",
-                    files={
-                        "file": (
+                    files=[
+                        ("file", (
                             "camera-label.jpg",
                             camera_photo.getvalue(),
                             camera_photo.type or "image/jpeg",
-                        )
-                    },
+                        ))
+                    ],
+                    data=profile_data,
                 )
             except (
                 BackendResponseError,
@@ -258,35 +331,43 @@ def main() -> None:
                 _record_analysis("Camera photo", result)
 
     with upload_tab:
-        uploaded_file = st.file_uploader(
-            "Choose a label photo",
+        uploaded_files = st.file_uploader(
+            "Choose up to three label photos",
             type=["png", "jpg", "jpeg", "webp"],
+            accept_multiple_files=True,
             key="uploaded_label",
         )
-        if uploaded_file is not None:
+        for uploaded_file in uploaded_files[:3]:
             st.image(
                 uploaded_file.getvalue(),
                 caption=uploaded_file.name,
-                alt="Preview of the uploaded food label",
+                alt="Preview of an uploaded food label photo",
             )
+        if len(uploaded_files) > 3:
+            st.warning("Choose no more than three photos for one product.")
         analyze_upload = st.button(
             "Analyze upload",
             type="primary",
-            disabled=uploaded_file is None,
+            disabled=not uploaded_files or len(uploaded_files) > 3,
             key="analyze_upload",
         )
-        if analyze_upload and uploaded_file is not None:
+        if analyze_upload and uploaded_files:
             submitted = True
             try:
                 result = _request_with_progress(
-                    "/analyze/image",
-                    files={
-                        "file": (
-                            uploaded_file.name,
-                            uploaded_file.getvalue(),
-                            uploaded_file.type or "image/jpeg",
+                    "/analyze/images",
+                    files=[
+                        (
+                            "files",
+                            (
+                                uploaded_file.name,
+                                uploaded_file.getvalue(),
+                                uploaded_file.type or "image/jpeg",
+                            ),
                         )
-                    },
+                        for uploaded_file in uploaded_files
+                    ],
+                    data=profile_data,
                 )
             except (
                 BackendResponseError,
@@ -315,7 +396,10 @@ def main() -> None:
             try:
                 result = _request_with_progress(
                     "/analyze/text",
-                    json_body={"text": label_text.strip()},
+                    json_body={
+                        "text": label_text.strip(),
+                        **({"profile": profile_json} if profile_json else {}),
+                    },
                 )
             except (
                 BackendResponseError,

@@ -1,8 +1,18 @@
 """Validated API schemas for food-label analysis."""
 
+import json
+from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+_DATA_DIRECTORY = Path(__file__).parent / "data"
+ALLERGEN_GROUPS = tuple(
+    entry["group"]
+    for entry in json.loads(
+        (_DATA_DIRECTORY / "allergens.json").read_text(encoding="utf-8")
+    )
+)
 
 
 class NutritionFacts(BaseModel):
@@ -58,6 +68,52 @@ class Flag(BaseModel):
     reason: str = ""
 
 
+class UserProfile(BaseModel):
+    """Optional, request-scoped food preferences; no health conditions are stored."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    allergens_to_avoid: list[str] = Field(default_factory=list)
+    diet: Literal["none", "vegetarian", "vegan"] = "none"
+    goals: list[
+        Literal[
+            "low_sugar",
+            "low_sodium",
+            "low_saturated_fat",
+            "high_protein",
+            "high_fibre",
+            "avoid_additives",
+        ]
+    ] = Field(default_factory=list)
+
+    @field_validator("allergens_to_avoid")
+    @classmethod
+    def validate_allergen_groups(cls, values: list[str]) -> list[str]:
+        """Only accept allergen groups from the curated matcher data."""
+        invalid = [value for value in values if value not in ALLERGEN_GROUPS]
+        if invalid:
+            allowed = ", ".join(ALLERGEN_GROUPS)
+            raise ValueError(f"must match allergen group names: {allowed}")
+        return values
+
+
+class PersonalReason(BaseModel):
+    """One deterministic preference match or nutrition observation."""
+
+    text: str
+    severity: Literal["info", "caution", "warning"]
+    kind: Literal["allergen", "diet", "goal"]
+
+
+class PersonalVerdict(BaseModel):
+    """Deterministic assessment against a request-scoped user profile."""
+
+    verdict: Literal["good_fit", "okay", "not_recommended"]
+    headline: str
+    reasons: list[PersonalReason] = Field(default_factory=list)
+    allergen_alerts: list[str] = Field(default_factory=list)
+
+
 class AnalysisResponse(BaseModel):
     """Public response returned by the analysis endpoints."""
 
@@ -68,3 +124,4 @@ class AnalysisResponse(BaseModel):
     raw_ocr_text: str = ""
     extraction_source: Literal["vision", "ocr", "merged", "text"] = "text"
     disclaimer: str = "General guidance only, not medical advice."
+    personal: PersonalVerdict | None = None

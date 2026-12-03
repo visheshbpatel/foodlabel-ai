@@ -1,0 +1,44 @@
+{
+  "vegetarian": {
+    "meat": ["meat", "beef", "pork", "chicken", "poultry", "lamb", "mutton"],
+    "fish": ["fish", "fish sauce", "fish oil", "anchovy", "sardine", "tuna"],
+    "shellfish": ["shellfish", "prawn", "shrimp", "crab", "lobster"],
+    "gelatin": ["gelatin", "gelatine"],
+    "animal rennet": ["animal rennet", "calf rennet", "bovine rennet"],
+    "carmine (INS 120)": ["carmine", "cochineal", "ins 120", "e 120", "e120"],
+    "lard": ["lard"],
+    "suet": ["suet"],
+    "tallow": ["tallow"]
+  },
+  "vegan": {
+    "milk": ["milk", "milk solids", "milk powder", "whey", "casein", "caseinate"],
+    "egg": ["egg", "egg white", "egg yolk", "albumen", "albumin"],
+    "honey": ["honey"],
+    "ghee": ["ghee"],
+    "butter": ["butter"],
+    "lactose": ["lactose"],
+    "cream": ["cream"],
+    "cheese": ["cheese"],
+    "shellac (INS 904)": [
+      "shellac",
+      "confectioner's glaze",
+      "ins 904",
+      "e 904",
+      "e904"
+    ]
+  },
+  "uncertain": {
+    "natural flavour": ["natural flavour", "natural flavor"],
+    "flavouring": ["flavouring", "flavoring"],
+    "rennet": ["rennet"],
+    "mono- and diglycerides (INS 471)": [
+      "mono and diglycerides",
+      "mono diglycerides",
+      "ins 471",
+      "e 471",
+      "e471"
+    ],
+    "glycerin": ["glycerin", "glycerol"],
+    "lecithin": ["lecithin", "lecithins", "ins 322", "e 322", "e322"]
+  }
+}

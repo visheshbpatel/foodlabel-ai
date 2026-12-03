@@ -1,18 +1,28 @@
+import json
 import logging
 from time import perf_counter
-from typing import Annotated
+from typing import Annotated, get_args
 
-from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAIError
+from pydantic import ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from .config import get_settings
 from .explain import explain_result
 from .extraction import extract_label
 from .flags import match_flags
+from .personalize import build_personal_verdict
 from .pipeline import ExtractionSource, extract_image_label
-from .schemas import AnalysisResponse, ExtractedLabel, Flag, ScoreResult
+from .schemas import (
+    ALLERGEN_GROUPS,
+    AnalysisResponse,
+    ExtractedLabel,
+    Flag,
+    ScoreResult,
+    UserProfile,
+)
 from .scoring import score_label
 
 app = FastAPI(title="FoodLabel AI", version="0.1.0")
@@ -48,7 +58,30 @@ def _log_stage_duration(stage: str, started_at: float) -> None:
     )
 
 
-def _run_analysis(text: str) -> AnalysisResponse:
+def _parse_profile(value: object, *, json_encoded: bool = False) -> UserProfile | None:
+    """Validate an optional profile without retaining it outside this request."""
+    if value is None:
+        return None
+    if json_encoded:
+        if not isinstance(value, str):
+            raise HTTPException(422, "Invalid profile: expected a JSON object.")
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(422, "Invalid profile: malformed JSON.") from exc
+    try:
+        return UserProfile.model_validate(value)
+    except ValidationError as exc:
+        errors = "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+            for error in exc.errors()
+        )
+        raise HTTPException(422, f"Invalid profile: {errors}") from exc
+
+
+def _run_analysis(
+    text: str, profile: UserProfile | None = None
+) -> AnalysisResponse:
     """Run the non-OCR stages and assemble a complete analysis response."""
     started_at = perf_counter()
     try:
@@ -58,11 +91,14 @@ def _run_analysis(text: str) -> AnalysisResponse:
     finally:
         _log_stage_duration("extraction", started_at)
 
-    return _assemble_analysis(extracted, text, "text")
+    return _assemble_analysis(extracted, text, "text", profile)
 
 
 def _assemble_analysis(
-    extracted: ExtractedLabel, text: str, extraction_source: ExtractionSource
+    extracted: ExtractedLabel,
+    text: str,
+    extraction_source: ExtractionSource,
+    profile: UserProfile | None = None,
 ) -> AnalysisResponse:
     """Run scoring, flags, and explanation for an extracted label."""
     started_at = perf_counter()
@@ -84,6 +120,11 @@ def _assemble_analysis(
         explanation = explain_result(extracted, score, flags)
     finally:
         _log_stage_duration("explanation", started_at)
+    personal = (
+        build_personal_verdict(extracted, score, flags, profile)
+        if profile is not None
+        else None
+    )
     return AnalysisResponse(
         extracted=extracted,
         score=score,
@@ -92,6 +133,7 @@ def _assemble_analysis(
         raw_ocr_text=text,
         extraction_source=extraction_source,
         disclaimer=DISCLAIMER,
+        personal=personal,
     )
 
 
@@ -101,15 +143,25 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/meta/options")
+def meta_options() -> dict[str, list[str]]:
+    """Return server-defined profile options for client forms."""
+    goal_type = get_args(UserProfile.model_fields["goals"].annotation)[0]
+    return {
+        "allergens": list(ALLERGEN_GROUPS),
+        "diets": list(get_args(UserProfile.model_fields["diet"].annotation)),
+        "goals": list(get_args(goal_type)),
+    }
+
+
 @app.post("/analyze/image", response_model=AnalysisResponse)
-async def analyze_image(file: Annotated[UploadFile, File()]) -> AnalysisResponse:
+async def analyze_image(
+    file: Annotated[UploadFile, File()],
+    profile: Annotated[str | None, Form()] = None,
+) -> AnalysisResponse:
     """Read an uploaded label image and return its extracted information."""
-    if not (file.content_type or "").startswith("image/"):
-        raise HTTPException(400, "Please upload an image file.")
-    max_bytes = settings.max_upload_mb * 1024 * 1024
-    image_bytes = await file.read(max_bytes + 1)
-    if len(image_bytes) > max_bytes:
-        raise HTTPException(413, "The uploaded image exceeds the size limit.")
+    validated_profile = _parse_profile(profile, json_encoded=True)
+    image_bytes = await _read_image(file)
     try:
         extraction_result = extract_image_label([image_bytes])
     except ValueError as exc:
@@ -122,6 +174,44 @@ async def analyze_image(file: Annotated[UploadFile, File()]) -> AnalysisResponse
         extraction_result.label,
         extraction_result.ocr_text,
         extraction_result.source,
+        validated_profile,
+    )
+
+
+async def _read_image(file: UploadFile) -> bytes:
+    """Validate and read one uploaded image under the configured byte limit."""
+    if not (file.content_type or "").startswith("image/"):
+        raise HTTPException(400, "Please upload an image file.")
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    image_bytes = await file.read(max_bytes + 1)
+    if len(image_bytes) > max_bytes:
+        raise HTTPException(413, "The uploaded image exceeds the size limit.")
+    return image_bytes
+
+
+@app.post("/analyze/images", response_model=AnalysisResponse)
+async def analyze_images(
+    files: Annotated[list[UploadFile], File()],
+    profile: Annotated[str | None, Form()] = None,
+) -> AnalysisResponse:
+    """Analyze one to three ordered photos of the same packaged-food label."""
+    if not 1 <= len(files) <= 3:
+        raise HTTPException(400, "Upload between one and three images.")
+    validated_profile = _parse_profile(profile, json_encoded=True)
+    image_bytes = [await _read_image(file) for file in files]
+    try:
+        extraction_result = extract_image_label(image_bytes)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except HTTPException:
+        raise
+    except (OpenAIError, OSError, RuntimeError, TypeError) as exc:
+        raise HTTPException(502, "Image extraction failed.") from exc
+    return _assemble_analysis(
+        extraction_result.label,
+        extraction_result.ocr_text,
+        extraction_result.source,
+        validated_profile,
     )
 
 
@@ -132,4 +222,5 @@ def analyze_text(payload: dict[str, object]) -> AnalysisResponse:
     if not isinstance(value, str) or not value.strip():
         raise HTTPException(400, "Field 'text' is required.")
     text = value.strip()
-    return _run_analysis(text)
+    profile = _parse_profile(payload.get("profile"))
+    return _run_analysis(text, profile)

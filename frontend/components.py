@@ -7,9 +7,16 @@ from html import escape
 from typing import TypedDict
 
 import altair as alt
+import pandas as pd
 import streamlit as st
 
-from backend.schemas import AnalysisResponse, Flag, NutritionFacts, ScoreResult
+from backend.schemas import (
+    AnalysisResponse,
+    Flag,
+    NutritionFacts,
+    PersonalVerdict,
+    ScoreResult,
+)
 
 GRADE_COLORS = {
     "A": ("#14532d", "#ffffff"),
@@ -161,7 +168,7 @@ def render_breakdown(score: ScoreResult) -> None:
 
     limit = max(1, max(abs(row["chart_points"]) for row in rows))
     chart = (
-        alt.Chart(rows)
+        alt.Chart(pd.DataFrame(rows))
         .mark_bar(cornerRadiusEnd=4)
         .encode(
             x=alt.X(
@@ -220,10 +227,38 @@ def render_flags(flags: Sequence[Flag]) -> None:
             )
 
 
+def render_personal_verdict(personal: PersonalVerdict) -> None:
+    """Render the profile-specific summary and any allergen alert banner."""
+    verdict_renderers = {
+        "good_fit": st.success,
+        "okay": st.warning,
+        "not_recommended": st.error,
+    }
+    with st.container(border=True):
+        st.subheader("For you")
+        verdict_renderers[personal.verdict](
+            personal.headline,
+            title=personal.verdict.replace("_", " ").title(),
+        )
+        for reason in personal.reasons:
+            st.caption(f"{reason.severity.title()} · {reason.text}")
+        st.caption("General guidance only, not medical advice.")
+    if personal.allergen_alerts:
+        st.error(
+            "You chose to avoid: "
+            + ", ".join(personal.allergen_alerts)
+            + ". Always double-check the physical pack.",
+            title="Allergen alert",
+            icon=":material/warning:",
+        )
+
+
 def render_analysis(response: AnalysisResponse) -> None:
     """Render every consumer-facing section of an analysis response."""
     label = response.extracted
     score = response.score
+    if response.personal is not None:
+        render_personal_verdict(response.personal)
     if label.product_name:
         st.subheader(label.product_name)
 

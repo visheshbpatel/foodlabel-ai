@@ -60,6 +60,7 @@ def test_analyze_text_returns_analysis_response(monkeypatch) -> None:
     assert response.json()["explanation"] == "A useful label explanation."
     assert response.json()["disclaimer"] == main.DISCLAIMER
     assert response.json()["extraction_source"] == "text"
+    assert response.json()["personal"] is None
     assert response.headers["x-process-time-ms"]
     facts = json.loads(explanation_chat.call_args.args[1])
     assert facts["grade"] == response.json()["score"]["grade"]
@@ -254,6 +255,162 @@ def test_analyze_image_rejects_upload_over_configured_limit(monkeypatch) -> None
     response = client.post(
         "/analyze/image",
         files={"file": ("large.png", b"x" * (1024 * 1024 + 1), "image/png")},
+    )
+
+    assert response.status_code == 413
+
+
+def test_meta_options_match_profile_schema() -> None:
+    """Clients can load the curated profile choices from the metadata endpoint."""
+    response = client.get("/meta/options")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "allergens": list(main.ALLERGEN_GROUPS),
+        "diets": ["none", "vegetarian", "vegan"],
+        "goals": [
+            "low_sugar",
+            "low_sodium",
+            "low_saturated_fat",
+            "high_protein",
+            "high_fibre",
+            "avoid_additives",
+        ],
+    }
+
+
+def test_analyze_text_personalizes_wheat_allergen(monkeypatch) -> None:
+    """Wheat in a biscuit label triggers the selected gluten-group warning."""
+    monkeypatch.setattr(
+        extraction,
+        "chat_json",
+        lambda *_args: ExtractedLabel(
+            product_name="Biscuit",
+            ingredients=["wheat flour", "sugar"],
+        ),
+    )
+    monkeypatch.setattr(
+        explain,
+        "chat_json",
+        lambda *_args: explain._Explanation(explanation="Label explanation."),
+    )
+
+    response = client.post(
+        "/analyze/text",
+        json={
+            "text": "Biscuit ingredients",
+            "profile": {
+                "allergens_to_avoid": ["Cereals containing gluten"],
+                "diet": "none",
+                "goals": [],
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    personal = response.json()["personal"]
+    assert personal["verdict"] == "not_recommended"
+    assert personal["allergen_alerts"] == ["Cereals containing gluten"]
+
+
+def test_analyze_text_rejects_invalid_profile_with_clear_422() -> None:
+    """Unknown allergen names in a submitted profile are rejected."""
+    response = client.post(
+        "/analyze/text",
+        json={
+            "text": "A label",
+            "profile": {"allergens_to_avoid": ["Wheat"]},
+        },
+    )
+
+    assert response.status_code == 422
+    assert "Invalid profile" in response.json()["detail"]
+    assert "allergen group names" in response.json()["detail"]
+
+
+def test_analyze_image_rejects_malformed_profile() -> None:
+    """The image form profile field must contain a valid JSON object."""
+    response = client.post(
+        "/analyze/image",
+        files={"file": ("label.png", b"image bytes", "image/png")},
+        data={"profile": "{bad json"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Invalid profile: malformed JSON."
+
+
+def test_analyze_images_preserves_upload_order_and_profile(monkeypatch) -> None:
+    """Multiple uploads pass through the shared image pipeline in form order."""
+    received: list[bytes] = []
+
+    def extract_images(images: list[bytes]) -> ImageExtractionResult:
+        received.extend(images)
+        return ImageExtractionResult(
+            label=ExtractedLabel(ingredients=["wheat"]),
+            source="ocr",
+            ocr_text="first photo\n\nsecond photo",
+        )
+
+    monkeypatch.setattr(main, "extract_image_label", extract_images)
+    monkeypatch.setattr(
+        explain,
+        "chat_json",
+        lambda *_args: explain._Explanation(explanation="Label explanation."),
+    )
+
+    response = client.post(
+        "/analyze/images",
+        files=[
+            ("files", ("front.png", b"first", "image/png")),
+            ("files", ("back.png", b"second", "image/png")),
+        ],
+        data={
+            "profile": (
+                '{"allergens_to_avoid":["Cereals containing gluten"],'
+                '"diet":"none","goals":[]}'
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    assert received == [b"first", b"second"]
+    assert response.json()["raw_ocr_text"] == "first photo\n\nsecond photo"
+    assert response.json()["personal"]["verdict"] == "not_recommended"
+
+
+def test_analyze_images_rejects_more_than_three_uploads(monkeypatch) -> None:
+    """The multi-image endpoint rejects requests beyond its three-photo limit."""
+    extraction = Mock(side_effect=AssertionError("Pipeline must not run"))
+    monkeypatch.setattr(main, "extract_image_label", extraction)
+
+    response = client.post(
+        "/analyze/images",
+        files=[
+            ("files", (f"label-{index}.png", b"image", "image/png"))
+            for index in range(4)
+        ],
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Upload between one and three images."
+    extraction.assert_not_called()
+
+
+def test_analyze_images_rejects_oversize_upload(monkeypatch) -> None:
+    """Each image in a multi-photo request uses the configured upload limit."""
+    monkeypatch.setattr(
+        main,
+        "settings",
+        Settings(_env_file=None, max_upload_mb=1),
+    )
+
+    response = client.post(
+        "/analyze/images",
+        files=[
+            ("files", ("small.png", b"small", "image/png")),
+            ("files", ("large.png", b"x" * (1024 * 1024 + 1), "image/png")),
+        ],
     )
 
     assert response.status_code == 413

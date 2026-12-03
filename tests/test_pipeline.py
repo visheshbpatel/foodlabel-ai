@@ -116,6 +116,40 @@ def test_rated_vision_skips_ocr_fallback(monkeypatch) -> None:
     assert result.ocr_text == ""
 
 
+def test_multiple_ocr_texts_are_concatenated_in_upload_order(monkeypatch) -> None:
+    """OCR fallback preserves photo order when assembling text for extraction."""
+    monkeypatch.setattr(
+        pipeline,
+        "get_settings",
+        lambda: Settings(_env_file=None, vision_enabled=True),
+    )
+    ocr_text_by_image = {
+        b"front": "Front label words " * 6,
+        b"back": "Back label words " * 6,
+    }
+    submitted_text: list[str] = []
+
+    def extract_text_label(text: str) -> ExtractedLabel:
+        submitted_text.append(text)
+        return _rated_label("Combined label")
+
+    result = pipeline.extract_image_label(
+        [b"front", b"back"],
+        vision_extractor=lambda _images: ExtractedLabel(),
+        ocr_extractor=lambda image: OcrResult(
+            text=ocr_text_by_image[image],
+            mean_confidence=80,
+            attempts=["grayscale_autocontrast"],
+        ),
+        text_extractor=extract_text_label,
+    )
+
+    expected_text = "\n\n".join(ocr_text_by_image.values())
+    assert result.source == "merged"
+    assert result.ocr_text == expected_text
+    assert submitted_text == [expected_text]
+
+
 def test_disabled_vision_strategy_reports_clear_error(monkeypatch) -> None:
     """An explicitly requested vision-only strategy respects the feature switch."""
     monkeypatch.setattr(
