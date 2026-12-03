@@ -41,8 +41,22 @@ export function validateFiles(files, maxSizeBytes = 8 * 1024 * 1024) {
   return "";
 }
 
-export async function compressImage(file, maxSide = 1600, quality = 0.82) {
-  if (!file.type.startsWith("image/") || file.size < 400 * 1024) return file;
+export async function compressImage(file, maxSide = 1600, quality = 0.82, onDebug) {
+  const startedAt = onDebug ? performance.now() : 0;
+  onDebug?.({ stage: "compression-start", file });
+  if (!file.type.startsWith("image/") || file.size < 400 * 1024) {
+    if (onDebug) {
+      onDebug({
+        stage: "compression-complete",
+        file,
+        compressedFile: file,
+        durationMs: performance.now() - startedAt,
+        fellBack: false,
+        error: "",
+      });
+    }
+    return file;
+  }
 
   let image;
   let objectUrl;
@@ -73,8 +87,29 @@ export async function compressImage(file, maxSide = 1600, quality = 0.82) {
       }, "image/jpeg", quality);
     });
     const name = file.name.replace(/\.\w+$/, "");
-    return new File([blob], `${name}.jpg`, { type: "image/jpeg" });
-  } catch {
+    const compressedFile = new File([blob], `${name}.jpg`, { type: "image/jpeg" });
+    if (onDebug) {
+      onDebug({
+        stage: "compression-complete",
+        file,
+        compressedFile,
+        durationMs: performance.now() - startedAt,
+        fellBack: false,
+        error: "",
+      });
+    }
+    return compressedFile;
+  } catch (error) {
+    if (onDebug) {
+      onDebug({
+        stage: "compression-complete",
+        file,
+        compressedFile: file,
+        durationMs: performance.now() - startedAt,
+        fellBack: true,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
     return file;
   } finally {
     if (typeof image?.close === "function") image.close();

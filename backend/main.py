@@ -6,6 +6,7 @@ from typing import Annotated, get_args
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from openai import OpenAIError
 from pydantic import ValidationError
@@ -34,6 +35,7 @@ app = FastAPI(title="FoodLabel AI", version="0.1.0")
 settings = get_settings()
 logger = logging.getLogger(__name__)
 DISCLAIMER = "General guidance only, not medical advice."
+MAX_IMAGE_REQUEST_BYTES = 8 * 1024 * 1024
 
 app.add_middleware(
     CORSMiddleware,
@@ -49,6 +51,17 @@ async def add_process_time_header(
 ) -> Response:
     """Add total request duration to the response headers."""
     started_at = perf_counter()
+    if request.url.path in {"/analyze/image", "/analyze/images"}:
+        content_length = request.headers.get("content-length", "")
+        if content_length.isdecimal() and int(content_length) > MAX_IMAGE_REQUEST_BYTES:
+            response = JSONResponse(
+                status_code=413,
+                content={"detail": "The uploaded request exceeds the 8 MB size limit."},
+            )
+            response.headers["x-process-time-ms"] = (
+                f"{(perf_counter() - started_at) * 1000:.2f}"
+            )
+            return response
     response: Response = await call_next(request)
     response.headers["x-process-time-ms"] = (
         f"{(perf_counter() - started_at) * 1000:.2f}"
@@ -82,6 +95,25 @@ def _parse_profile(value: object, *, json_encoded: bool = False) -> UserProfile 
             for error in exc.errors()
         )
         raise HTTPException(422, f"Invalid profile: {errors}") from exc
+
+
+def _log_image_request(
+    files: list[UploadFile],
+    image_sizes: list[int],
+    extraction_seconds: float,
+    started_at: float,
+) -> None:
+    """Log image request metadata and processing durations without file contents."""
+    content_types = [file.content_type or "unknown" for file in files]
+    sizes_kb = [round(size / 1024, 2) for size in image_sizes]
+    logger.info(
+        "image_request content_types=%s sizes_kb=%s extraction_seconds=%.3f "
+        "request_seconds=%.3f",
+        content_types,
+        sizes_kb,
+        extraction_seconds,
+        perf_counter() - started_at,
+    )
 
 
 def _run_analysis(
@@ -175,32 +207,46 @@ async def analyze_image(
     profile: Annotated[str | None, Form()] = None,
 ) -> AnalysisResponse:
     """Read an uploaded label image and return its extracted information."""
-    validated_profile = _parse_profile(profile, json_encoded=True)
-    image_bytes = await _read_image(file)
+    started_at = perf_counter()
+    extraction_seconds = 0.0
+    image_bytes = b""
     try:
-        extraction_result = extract_image_label([image_bytes])
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
-    except HTTPException:
-        raise
-    except (OpenAIError, OSError, RuntimeError, TypeError) as exc:
-        raise HTTPException(502, "Image extraction failed.") from exc
-    return _assemble_analysis(
-        extraction_result.label,
-        extraction_result.ocr_text,
-        extraction_result.source,
-        validated_profile,
-    )
+        validated_profile = _parse_profile(profile, json_encoded=True)
+        image_bytes = await _read_image(file)
+        extraction_started = perf_counter()
+        try:
+            extraction_result = extract_image_label([image_bytes])
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except HTTPException:
+            raise
+        except (OpenAIError, OSError, RuntimeError, TypeError) as exc:
+            raise HTTPException(502, "Image extraction failed.") from exc
+        finally:
+            extraction_seconds = perf_counter() - extraction_started
+        return _assemble_analysis(
+            extraction_result.label,
+            extraction_result.ocr_text,
+            extraction_result.source,
+            validated_profile,
+        )
+    finally:
+        _log_image_request(
+            [file],
+            [len(image_bytes) if image_bytes else file.size or 0],
+            extraction_seconds,
+            started_at,
+        )
 
 
 async def _read_image(file: UploadFile) -> bytes:
     """Validate and read one uploaded image under the configured byte limit."""
     if not (file.content_type or "").startswith("image/"):
         raise HTTPException(400, "Please upload an image file.")
-    max_bytes = settings.max_upload_mb * 1024 * 1024
+    max_bytes = min(settings.max_upload_mb * 1024 * 1024, MAX_IMAGE_REQUEST_BYTES)
     image_bytes = await file.read(max_bytes + 1)
     if len(image_bytes) > max_bytes:
-        raise HTTPException(413, "The uploaded image exceeds the size limit.")
+        raise HTTPException(413, "The uploaded image exceeds the 8 MB size limit.")
     return image_bytes
 
 
@@ -210,24 +256,45 @@ async def analyze_images(
     profile: Annotated[str | None, Form()] = None,
 ) -> AnalysisResponse:
     """Analyze one to three ordered photos of the same packaged-food label."""
-    if not 1 <= len(files) <= 3:
-        raise HTTPException(400, "Upload between one and three images.")
-    validated_profile = _parse_profile(profile, json_encoded=True)
-    image_bytes = [await _read_image(file) for file in files]
+    started_at = perf_counter()
+    extraction_seconds = 0.0
+    image_bytes: list[bytes] = []
     try:
-        extraction_result = extract_image_label(image_bytes)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
-    except HTTPException:
-        raise
-    except (OpenAIError, OSError, RuntimeError, TypeError) as exc:
-        raise HTTPException(502, "Image extraction failed.") from exc
-    return _assemble_analysis(
-        extraction_result.label,
-        extraction_result.ocr_text,
-        extraction_result.source,
-        validated_profile,
-    )
+        if not 1 <= len(files) <= 3:
+            raise HTTPException(400, "Upload between one and three images.")
+        validated_profile = _parse_profile(profile, json_encoded=True)
+        image_bytes = [await _read_image(file) for file in files]
+        if sum(map(len, image_bytes)) > MAX_IMAGE_REQUEST_BYTES:
+            raise HTTPException(413, "The uploaded request exceeds the 8 MB size limit.")
+        extraction_started = perf_counter()
+        try:
+            extraction_result = extract_image_label(image_bytes)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except HTTPException:
+            raise
+        except (OpenAIError, OSError, RuntimeError, TypeError) as exc:
+            raise HTTPException(502, "Image extraction failed.") from exc
+        finally:
+            extraction_seconds = perf_counter() - extraction_started
+        return _assemble_analysis(
+            extraction_result.label,
+            extraction_result.ocr_text,
+            extraction_result.source,
+            validated_profile,
+        )
+    finally:
+        _log_image_request(
+            files,
+            [
+                len(data) if data else file.size or 0
+                for file, data in zip(files, image_bytes)
+            ]
+            if image_bytes
+            else [file.size or 0 for file in files],
+            extraction_seconds,
+            started_at,
+        )
 
 
 @app.post("/analyze/text", response_model=AnalysisResponse)
