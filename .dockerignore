@@ -1,0 +1,7 @@
+.venv
+.git
+__pycache__
+label-photos
+evaluation/dataset/images
+evaluation/cache
+.env
