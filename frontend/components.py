@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from backend.schemas import (
+    Alternative,
     AnalysisResponse,
     Flag,
     NutritionFacts,
@@ -253,6 +254,26 @@ def render_personal_verdict(personal: PersonalVerdict) -> None:
         )
 
 
+def render_alternatives(
+    alternatives: Sequence[Alternative], category: str | None, grade: str | None
+) -> None:
+    """Render curated swaps and a positive note for products with top grades."""
+    st.subheader("Better alternatives")
+    if grade in {"A", "B"}:
+        st.success("This product has a top grade; no alternatives are suggested.")
+        return
+    if category:
+        st.caption(f"Product category: {category.replace('_', ' ').title()}")
+    if not alternatives:
+        st.caption("No curated swaps are available for this product category.")
+        return
+
+    for alternative in alternatives:
+        with st.container(border=True):
+            st.markdown(f"**{alternative.name}**")
+            st.caption(alternative.reason)
+
+
 def render_analysis(response: AnalysisResponse) -> None:
     """Render every consumer-facing section of an analysis response."""
     label = response.extracted
@@ -316,6 +337,11 @@ def render_analysis(response: AnalysisResponse) -> None:
 
     st.subheader("Label highlights")
     render_flags(response.flags)
+    render_alternatives(
+        response.alternatives,
+        response.category,
+        score.grade if score is not None else None,
+    )
 
     with st.expander("Nutrition facts"):
         nutrition_rows = nutrition_table_rows(label.nutrition)

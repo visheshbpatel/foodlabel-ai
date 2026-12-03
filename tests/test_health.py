@@ -69,6 +69,41 @@ def test_analyze_text_returns_analysis_response(monkeypatch) -> None:
     assert "whole grain oats" not in explanation_chat.call_args.args[1]
 
 
+def test_alternative_suggestion_failure_does_not_fail_analysis(monkeypatch) -> None:
+    """Optional category/swap failures leave the scored API response available."""
+    monkeypatch.setattr(
+        extraction,
+        "chat_json",
+        lambda *_args: ExtractedLabel(
+            product_name="Cola",
+            nutrition=NutritionFacts(
+                energy_kj=180,
+                sugars_g=10.6,
+                saturated_fat_g=0,
+                sodium_mg=10,
+                basis="per_100ml",
+            ),
+        ),
+    )
+    monkeypatch.setattr(
+        explain,
+        "chat_json",
+        lambda *_args: explain._Explanation(explanation="A useful explanation."),
+    )
+    monkeypatch.setattr(
+        main,
+        "classify_category",
+        Mock(side_effect=RuntimeError("classifier unavailable")),
+    )
+
+    response = client.post("/analyze/text", json={"text": "Cola label"})
+
+    assert response.status_code == 200
+    assert response.json()["score"]["grade"] in {"D", "E"}
+    assert response.json()["category"] is None
+    assert response.json()["alternatives"] == []
+
+
 def test_analyze_image_returns_analysis_response(monkeypatch) -> None:
     """Image analysis returns the selected extraction source without network calls."""
     monkeypatch.setattr(

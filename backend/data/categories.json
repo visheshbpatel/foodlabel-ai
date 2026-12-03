@@ -1,0 +1,185 @@
+[
+  {
+    "id": "soft_drinks",
+    "label": "Soft drinks",
+    "keywords": ["soft drink", "soda", "cola", "carbonated drink", "fizzy drink", "aerated beverage", "carbonated beverage"],
+    "off_category_tags": ["en:carbonated-drinks"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Plain or sparkling water with lemon", "why": "Water provides hydration without the added sugars in a sweetened soft drink."},
+      {"name": "Tender coconut water", "why": "Coconut water is a drink made from the liquid inside a coconut."},
+      {"name": "Unsweetened buttermilk", "why": "Buttermilk is a savoury dairy drink; check the ingredients if avoiding dairy."},
+      {"name": "A whole fruit", "why": "Whole fruit provides fibre along with its naturally occurring sugars."}
+    ]
+  },
+  {
+    "id": "fruit_juices_drinks",
+    "label": "Fruit juices and drinks",
+    "keywords": ["fruit juice", "juice drink", "fruit drink", "nectar", "juice beverage"],
+    "off_category_tags": ["en:fruit-juices", "en:fruit-drinks"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "A whole fruit", "why": "Whole fruit includes its natural fibre, which is not present in clarified juice."},
+      {"name": "Water with sliced fruit", "why": "Infused water adds fruit aroma without needing a packaged sweetened drink."},
+      {"name": "Unsweetened lemon water", "why": "This simple drink can be prepared with water and fresh lemon."}
+    ]
+  },
+  {
+    "id": "energy_drinks",
+    "label": "Energy drinks",
+    "keywords": ["energy drink", "energy beverage", "taurine drink", "caffeinated energy drink"],
+    "off_category_tags": ["en:energy-drinks"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Plain water", "why": "Water provides hydration without caffeine or added sugars."},
+      {"name": "Unsweetened tea", "why": "Tea can be prepared without added sugar; caffeine content varies by type."},
+      {"name": "A whole fruit", "why": "Whole fruit provides carbohydrates and fibre in a food rather than an energy drink."}
+    ]
+  },
+  {
+    "id": "biscuits_cookies",
+    "label": "Biscuits and cookies",
+    "keywords": ["biscuit", "biscuits", "cookie", "cookies", "cracker biscuit", "sweet biscuit"],
+    "off_category_tags": ["en:biscuits", "en:cookies"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Roasted chana", "why": "Roasted chickpeas are a savoury, legume-based snack."},
+      {"name": "Makhana", "why": "Popped lotus seeds can be served roasted with simple seasoning."},
+      {"name": "A handful of nuts", "why": "Nuts provide protein and unsaturated fats; check for allergy suitability."},
+      {"name": "Fruit with plain curd", "why": "This combines whole fruit with plain fermented dairy; check for dairy suitability."}
+    ]
+  },
+  {
+    "id": "instant_noodles",
+    "label": "Instant noodles",
+    "keywords": ["instant noodle", "instant noodles", "cup noodles", "ramen noodles", "instant ramen"],
+    "off_category_tags": ["en:instant-noodles"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Vegetable poha", "why": "Poha is a rice-flake dish that can be prepared with vegetables."},
+      {"name": "Dal with rice", "why": "Lentils and rice make a familiar meal from basic ingredients."},
+      {"name": "Vegetable and egg stir-fry", "why": "This can be prepared with fresh vegetables and egg, if suitable."}
+    ]
+  },
+  {
+    "id": "chips_namkeen",
+    "label": "Chips, namkeen and savoury snacks",
+    "keywords": ["potato chips", "potato crisps", "namkeen", "savoury snack", "savory snack", "extruded snack", "corn chips"],
+    "off_category_tags": ["en:crisps", "en:savoury-snacks"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Roasted chana", "why": "Roasted chickpeas are a savoury, legume-based snack."},
+      {"name": "Roasted makhana", "why": "Lotus seeds can be roasted at home with a measured amount of seasoning."},
+      {"name": "Fresh cucumber and carrot sticks", "why": "Fresh vegetables provide crunch and can be served with a simple dip."},
+      {"name": "Plain popcorn", "why": "Air-popped corn can be seasoned to taste."}
+    ]
+  },
+  {
+    "id": "chocolates_confectionery",
+    "label": "Chocolates and confectionery",
+    "keywords": ["chocolate", "chocolates", "candy", "toffee", "confectionery", "sugar confectionery"],
+    "off_category_tags": ["en:chocolates", "en:confectioneries"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "A whole fruit", "why": "Whole fruit offers a sweet taste together with fibre."},
+      {"name": "Dates with a few nuts", "why": "Dates and nuts are whole foods with naturally occurring sugars and fats."},
+      {"name": "Plain yogurt with fruit", "why": "Plain yogurt and fruit can be combined without adding confectionery."}
+    ]
+  },
+  {
+    "id": "breakfast_cereals",
+    "label": "Breakfast cereals and muesli",
+    "keywords": ["breakfast cereal", "breakfast cereals", "muesli", "granola", "corn flakes", "cereal flakes"],
+    "off_category_tags": ["en:breakfast-cereals", "en:mueslis"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Plain oats with fruit", "why": "Oats and fruit can be combined without a packaged sweetened cereal."},
+      {"name": "Vegetable poha", "why": "Poha is a rice-flake breakfast that can be prepared with vegetables."},
+      {"name": "Idli with sambar", "why": "This meal combines steamed fermented rice-and-lentil cakes with lentil stew."}
+    ]
+  },
+  {
+    "id": "bread_bakery",
+    "label": "Bread and bakery",
+    "keywords": ["bread", "bun", "roll", "rusk", "bakery", "pav", "toast"],
+    "off_category_tags": ["en:breads", "en:bakery-products"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Whole-grain roti", "why": "Roti can be made from whole-grain flour and water."},
+      {"name": "Idli", "why": "Idli is steamed from a fermented rice-and-lentil batter."},
+      {"name": "Boiled sweet potato", "why": "Sweet potato can be cooked and served as a simple starchy food."}
+    ]
+  },
+  {
+    "id": "sauces_ketchup",
+    "label": "Sauces and ketchup",
+    "keywords": ["ketchup", "tomato sauce", "sauce", "chutney sauce", "dipping sauce"],
+    "off_category_tags": ["en:sauces", "en:ketchups"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Fresh tomato and onion salsa", "why": "A simple salsa can be made from chopped fresh vegetables and herbs."},
+      {"name": "Mint and coriander chutney", "why": "Fresh herbs can be blended with lemon and spices for a homemade chutney."},
+      {"name": "Plain yogurt dip", "why": "Plain yogurt can be mixed with herbs and spices; check for dairy suitability."}
+    ]
+  },
+  {
+    "id": "curd_yogurt",
+    "label": "Curd and yogurt",
+    "keywords": ["curd", "dahi", "yogurt", "yoghurt", "plain yogurt"],
+    "off_category_tags": ["en:yogurts", "en:curds"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Homemade plain curd", "why": "Curd can be set at home using milk and a starter culture."},
+      {"name": "Unsweetened lassi", "why": "Lassi can be blended from plain curd and water without added sugar."},
+      {"name": "Plain curd with fresh fruit", "why": "Fresh fruit can be mixed into plain curd instead of choosing a flavoured variety."}
+    ]
+  },
+  {
+    "id": "flavoured_milk",
+    "label": "Flavoured milk",
+    "keywords": ["flavoured milk", "flavored milk", "chocolate milk", "strawberry milk", "milkshake drink"],
+    "off_category_tags": ["en:flavoured-milks"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Plain milk with cinnamon", "why": "Plain milk can be served with spice instead of a packaged flavouring."},
+      {"name": "Unsweetened lassi", "why": "Lassi can be made from plain curd and water without added sugar."},
+      {"name": "A whole fruit with plain milk", "why": "This pairs fruit with plain milk, with no packaged flavoured drink."}
+    ]
+  },
+  {
+    "id": "spreads",
+    "label": "Spreads",
+    "keywords": ["peanut butter", "nut butter", "jam", "fruit spread", "chocolate spread", "marmalade"],
+    "off_category_tags": ["en:spreads", "en:peanut-butters", "en:jams"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Mashed avocado with lemon", "why": "Mashed avocado can be spread on bread with a little lemon."},
+      {"name": "Mashed banana", "why": "Ripe banana can be mashed and used as a fresh fruit spread."},
+      {"name": "Plain peanut butter with sliced fruit", "why": "This pairs a simple nut spread with fruit; check for peanut allergy suitability."}
+    ]
+  },
+  {
+    "id": "protein_bars",
+    "label": "Protein bars",
+    "keywords": ["protein bar", "protein bars", "high protein bar"],
+    "off_category_tags": ["en:protein-bars"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Roasted chana", "why": "Chickpeas provide plant protein and can be carried as a simple snack."},
+      {"name": "Plain yogurt with nuts", "why": "This combines dairy protein with nuts; check for allergy and dairy suitability."},
+      {"name": "Boiled eggs", "why": "Eggs are a protein-containing whole food, if suitable for your diet."}
+    ]
+  },
+  {
+    "id": "ready_to_eat_meals",
+    "label": "Ready-to-eat meals",
+    "keywords": ["ready to eat meal", "ready meal", "instant meal", "heat and eat", "ready to serve meal"],
+    "off_category_tags": ["en:ready-made-meals", "en:prepared-meals"],
+    "note": "Open Food Facts category tags must be verified at world.openfoodfacts.org/categories.",
+    "swap_ideas": [
+      {"name": "Dal with rice", "why": "Lentils and rice can be prepared from basic ingredients in a simple meal."},
+      {"name": "Vegetable khichdi", "why": "Rice, lentils and vegetables can be cooked together in one dish."},
+      {"name": "Egg or paneer bhurji with roti", "why": "This meal can be made with egg or paneer and served with roti, as suitable."}
+    ]
+  }
+]
