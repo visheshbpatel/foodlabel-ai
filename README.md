@@ -47,6 +47,25 @@ streamlit run frontend/streamlit_app.py
 
 API docs: http://localhost:8000/docs
 
+## Better product cache
+
+Better packaged-product suggestions are loaded from a local cache; the app does
+not query Open Food Facts while handling a request. Cache data is sourced from
+[Open Food Facts](https://world.openfoodfacts.org/) and is available under the
+[Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/).
+
+Rebuild or resume the cache manually from the repository root:
+
+```powershell
+python scripts/build_alternatives_cache.py
+python scripts/build_alternatives_cache.py --category soft_drinks --refresh
+python scripts/build_alternatives_cache.py --category soft_drinks --dry-run
+```
+
+By default, categories that already have cached products are skipped. The
+builder searches up to three pages per Open Food Facts category tag and retains
+up to 15 locally scored products per category.
+
 ## Development tasks
 
 - **run:** `uvicorn backend.main:app --reload`

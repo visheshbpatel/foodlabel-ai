@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -32,6 +33,7 @@ class FoodCategory(BaseModel):
     label: str
     keywords: list[str]
     off_category_tags: list[str]
+    nutrition_basis: Literal["per_100g", "per_100ml"] = "per_100g"
     note: str
     swap_ideas: list[SwapIdea]
 
@@ -101,3 +103,8 @@ def classify_category(label: ExtractedLabel) -> str | None:
 def get_category(category_id: str) -> FoodCategory | None:
     """Return curated category metadata for a known identifier."""
     return _CATEGORIES_BY_ID.get(category_id)
+
+
+def get_categories() -> list[FoodCategory]:
+    """Return all configured categories in their declared order."""
+    return list(_CATEGORIES)

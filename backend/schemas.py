@@ -38,6 +38,7 @@ class ExtractedLabel(BaseModel):
     """Information read from a packaged-food label."""
 
     product_name: str | None = None
+    barcode: str | None = None
     ingredients: list[str] = Field(default_factory=list)
     nutrition: NutritionFacts = Field(default_factory=NutritionFacts)
     claimed_fruit_veg_percent: float | None = None
