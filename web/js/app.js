@@ -1,7 +1,7 @@
 import { analyzeFiles, analyzeText, getOptions } from "./api.js";
 import { renderAnalysis } from "./render.js";
-import { loadProfile, resetProfile, saveProfile, state } from "./state.js";
-import { element, validateFiles } from "./utils.js";
+import { clearHistory, loadHistory, loadProfile, resetProfile, saveAnalysis, saveProfile, state } from "./state.js";
+import { element, svgIcon, validateFiles } from "./utils.js";
 
 const $ = (id) => document.getElementById(id);
 const landing = $("landing");
@@ -13,7 +13,58 @@ const uploadMessage = $("upload-message");
 const analyzeButton = $("analyze-button");
 const progressMessages = ["Reading the label", "Understanding ingredients", "Scoring", "Finding alternatives"];
 let progressTimer;
+let toastTimer;
 let lastMode = "files";
+const historySection = $("history");
+const historyList = $("history-list");
+
+function showToast(message) {
+  const toast = $("toast");
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 3200);
+}
+
+function scrollToTop() {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+}
+
+function renderHistory() {
+  historyList.replaceChildren();
+  historySection.hidden = state.history.length === 0;
+  $("history-empty").hidden = state.history.length > 0;
+  $("first-run-tip").hidden = state.history.length > 0;
+  for (const entry of state.history) {
+    const item = element("button", {
+      className: "history-card",
+      attrs: {
+        type: "button",
+        "aria-label": `View ${entry.product_name || "Your product"}, grade ${entry.grade || "N/A"}, score ${entry.score ?? "not available"}`,
+      },
+    });
+    const summary = element("span", { className: "history-summary" });
+    summary.append(element("strong", { className: "history-name", text: entry.product_name || "Your product" }));
+    summary.append(element("span", { className: "history-meta", text: `${entry.grade || "N/A"} · ${entry.score ?? "—"}/100` }));
+    const parsedDate = new Date(entry.date);
+    summary.append(element("time", {
+      className: "history-date",
+      text: Number.isNaN(parsedDate.getTime()) ? "Date unavailable" : parsedDate.toLocaleDateString(),
+      attrs: Number.isNaN(parsedDate.getTime()) ? {} : { datetime: parsedDate.toISOString() },
+    }));
+    item.append(summary);
+    item.addEventListener("click", () => {
+      landing.hidden = true;
+      progress.hidden = true;
+      errorView.hidden = true;
+      results.hidden = false;
+      renderAnalysis(results, entry.result, resetToLanding, showToast);
+      scrollToTop();
+    });
+    historyList.append(item);
+  }
+}
 
 function revokePreviews() {
   for (const url of state.objectUrls) URL.revokeObjectURL(url);
@@ -28,7 +79,8 @@ function renderPreviews() {
     state.objectUrls.push(url);
     const figure = element("div", { className: "image-thumb" });
     const image = element("img", { attrs: { src: url, alt: `Selected label photo ${index + 1}` } });
-    const remove = element("button", { text: "×", attrs: { type: "button", "aria-label": `Remove photo ${index + 1}` } });
+    const remove = element("button", { attrs: { type: "button", "aria-label": `Remove photo ${index + 1}` } });
+    remove.append(svgIcon("close"));
     remove.addEventListener("click", () => {
       state.files.splice(index, 1);
       renderPreviews();
@@ -104,8 +156,11 @@ async function runAnalysis(operation, mode) {
     progress.hidden = true;
     landing.hidden = true;
     results.hidden = false;
-    renderAnalysis(results, data, resetToLanding);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    renderAnalysis(results, data, resetToLanding, showToast);
+    const saved = saveAnalysis(data);
+    renderHistory();
+    if (!saved) showToast("Analysis shown, but browser storage could not save it to history.");
+    scrollToTop();
   } catch (error) {
     state.activeController = null;
     showError(error);
@@ -135,7 +190,7 @@ function resetToLanding() {
   results.hidden = true;
   progress.hidden = true;
   landing.hidden = false;
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  scrollToTop();
 }
 
 function renderPreferenceOptions(options) {
@@ -174,7 +229,10 @@ function renderPreferenceOptions(options) {
 function togglePreferences(show) {
   $("preferences").hidden = !show;
   $("preferences-open").setAttribute("aria-expanded", String(show));
-  if (show) $("preferences").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (show) {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $("preferences").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "nearest" });
+  }
 }
 
 function attachEvents() {
@@ -192,10 +250,16 @@ function attachEvents() {
     resetProfile();
     renderPreferenceOptions(state.options);
   });
+  $("history-clear").addEventListener("click", () => {
+    if (!clearHistory()) showToast("History was cleared for this visit, but browser storage could not be updated.");
+    renderHistory();
+  });
 }
 
 async function initialize() {
   loadProfile();
+  loadHistory();
+  renderHistory();
   attachEvents();
   try {
     const options = await getOptions();

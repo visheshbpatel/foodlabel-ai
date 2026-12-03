@@ -1,4 +1,4 @@
-import { element, formatNutrient, gradeColor, prettyName } from "./utils.js";
+import { element, formatNutrient, gradeColor, prettyName, svgIcon } from "./utils.js";
 
 function card(className = "") {
   return element("article", { className: `section-card ${className}`.trim() });
@@ -33,17 +33,40 @@ function gradeRing(score) {
   progress.setAttribute("cx", "60"); progress.setAttribute("cy", "60"); progress.setAttribute("r", "51");
   progress.setAttribute("fill", "none"); progress.setAttribute("stroke", gradeColor(score.grade)); progress.setAttribute("stroke-width", "9");
   progress.setAttribute("stroke-linecap", "round");
-  progress.setAttribute("stroke-dasharray", `${(Math.max(0, Math.min(100, score.score_0_100 || 0)) / 100) * 320} 320`);
+  progress.setAttribute("stroke-dasharray", "320 320");
+  progress.setAttribute("stroke-dashoffset", "320");
   progress.setAttribute("transform", "rotate(-90 60 60)");
   svg.append(progress);
   const letter = document.createElementNS(svg.namespaceURI, "text");
-  letter.setAttribute("x", "60"); letter.setAttribute("y", "61"); letter.setAttribute("text-anchor", "middle"); letter.setAttribute("dominant-baseline", "middle"); letter.setAttribute("class", "grade-letter");
+  letter.setAttribute("x", "60"); letter.setAttribute("y", "53"); letter.setAttribute("text-anchor", "middle"); letter.setAttribute("dominant-baseline", "middle"); letter.setAttribute("class", "grade-letter");
   letter.textContent = score.grade;
   const number = document.createElementNS(svg.namespaceURI, "text");
-  number.setAttribute("x", "60"); number.setAttribute("y", "83"); number.setAttribute("text-anchor", "middle"); number.setAttribute("class", "grade-score");
-  number.textContent = `${score.score_0_100}/100`;
+  number.setAttribute("x", "60"); number.setAttribute("y", "91"); number.setAttribute("text-anchor", "middle"); number.setAttribute("class", "grade-score");
+  number.textContent = `0/100`;
   svg.append(letter, number);
   wrap.append(svg, element("span", { className: "grade-caption", text: "Health grade" }));
+  const target = Math.max(0, Math.min(100, Number(score.score_0_100) || 0));
+  const circumference = 320;
+  const updateScore = (value) => {
+    progress.setAttribute("stroke-dashoffset", String(circumference - (value / 100) * circumference));
+    number.textContent = `${Math.round(value)}/100`;
+  };
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    updateScore(target);
+  } else {
+    requestAnimationFrame(() => {
+      progress.classList.add("grade-progress");
+      progress.setAttribute("stroke-dashoffset", String(circumference - (target / 100) * circumference));
+      const start = performance.now();
+      const count = (now) => {
+        const progressRatio = Math.min(1, (now - start) / 900);
+        const eased = 1 - (1 - progressRatio) ** 3;
+        number.textContent = `${Math.round(target * eased)}/100`;
+        if (progressRatio < 1) requestAnimationFrame(count);
+      };
+      requestAnimationFrame(count);
+    });
+  }
   return wrap;
 }
 
@@ -85,7 +108,7 @@ function renderPersonal(personal) {
   if (!personal) {
     const prompt = card();
     prompt.append(sectionTitle("Is this good for you?"));
-    prompt.append(paragraph("Set your preferences to get a personal fit check.", "muted"));
+    prompt.append(paragraph("No personal fit check was returned for this analysis. Add preferences before your next scan to see how a product may fit your choices.", "muted"));
     return prompt;
   }
   const section = card("personal-card");
@@ -143,7 +166,7 @@ function renderFlags(flags) {
     const items = element("div", { className: "flag-list" });
     for (const flag of groupFlags) {
       const item = element("article", { className: `flag-card severity-${flag.severity}` });
-      item.append(element("span", { className: "flag-symbol", text: ({ warning: "!", caution: "△", info: "i" })[flag.severity] || "i", attrs: { "aria-hidden": "true" } }));
+      item.append(svgIcon(({ warning: "warning", caution: "caution", info: "info" })[flag.severity] || "info", "flag-icon"));
       const copy = element("div");
       copy.append(element("strong", { text: flag.name }), paragraph(flag.reason));
       item.append(copy);
@@ -226,7 +249,7 @@ function renderDetails(extracted, rawText) {
   return details;
 }
 
-export function renderAnalysis(container, data, onRetry) {
+export function renderAnalysis(container, data, onRetry, notify) {
   container.replaceChildren();
   const alert = renderAlertBanner(data.personal);
   if (alert) container.append(alert);
@@ -243,8 +266,36 @@ export function renderAnalysis(container, data, onRetry) {
   container.append(renderDetails(data.extracted, data.raw_ocr_text));
   const footer = card();
   footer.append(paragraph(data.disclaimer || "General guidance only, not medical advice.", "muted"));
+  const actions = element("div", { className: "result-actions" });
+  const share = element("button", { className: "button button-secondary", attrs: { type: "button" } });
+  share.append(svgIcon("share"), element("span", { text: "Share result" }));
+  share.addEventListener("click", async () => {
+    const product = data.extracted?.product_name || "This product";
+    const grade = data.score?.grade || "not rated";
+    const score = data.score?.score_0_100;
+    const personal = data.personal?.headline ? ` ${data.personal.headline}` : "";
+    const text = `${product}: grade ${grade}${Number.isFinite(score) ? `, score ${score}/100.` : "."}${personal} General guidance only, not medical advice.`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "FoodLabel AI result", text });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      notify("Summary copied to clipboard.");
+    } catch (error) {
+      if (error?.name !== "AbortError") notify("Could not share or copy the summary on this device.");
+    }
+  });
+  const print = element("button", { className: "button button-secondary", attrs: { type: "button" } });
+  print.append(svgIcon("print"), element("span", { text: "Save as PDF" }));
+  print.addEventListener("click", () => window.print());
+  actions.append(share, print);
+  footer.append(actions);
   const scan = element("button", { className: "button button-primary", text: "Scan another", attrs: { type: "button" } });
   scan.addEventListener("click", onRetry);
   footer.append(scan);
   container.append(footer);
+  for (const [index, section] of [...container.children].entries()) {
+    section.style.setProperty("--stagger-index", String(index));
+  }
 }

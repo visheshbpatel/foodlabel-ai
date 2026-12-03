@@ -14,7 +14,10 @@
   </head>
   <body>
     <header class="site-header">
-      <a class="wordmark" href="/" aria-label="FoodLabel AI home"><span class="leaf-mark" aria-hidden="true">✳</span> FoodLabel</a>
+      <a class="wordmark" href="/" aria-label="FoodLabel AI home">
+        <svg class="leaf-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M25.8 5.2C16 5.5 8 8 7 15.1c-.6 4.1 2.8 7.3 6.7 6.4 7.4-1.6 9.7-9.3 12.1-16.3Z"/><path d="M5.5 27c3.4-7.5 8.2-11.4 15.4-15.3"/></svg>
+        FoodLabel
+      </a>
       <button class="button button-quiet" id="preferences-open" type="button" aria-controls="preferences" aria-expanded="false">Your preferences</button>
     </header>
     <main class="page-shell">
@@ -22,13 +25,21 @@
         <p class="eyebrow">A clearer look at your food</p>
         <h1 id="page-title">Scan a food label. Know what you're eating.</h1>
         <p class="intro">Get a simple breakdown of ingredients, nutrition, and what matters to you.</p>
+        <aside id="first-run-tip" class="tip-card">
+          <svg class="tip-illustration" viewBox="0 0 64 64" role="img" aria-label="A food label with a leaf">
+            <rect x="11" y="7" width="36" height="49" rx="6"/>
+            <path d="M19 18h20M19 25h13M19 32h20M19 39h11"/>
+            <path d="M42 43c-8 0-12 4-11 9 5 1 10-2 11-9Zm0 0c0-6 3-10 8-11 2 5-1 10-8 11Z"/>
+          </svg>
+          <div><strong>For the clearest read</strong><p>Photograph the ingredients and nutrition panels in good light, with the text in focus.</p></div>
+        </aside>
         <div class="upload-actions">
           <label class="button button-primary file-button" for="camera-input">Scan with camera</label>
           <input class="visually-hidden" id="camera-input" type="file" accept="image/*" capture="environment">
           <label class="button button-secondary file-button" for="photos-input">Upload photos</label>
           <input class="visually-hidden" id="photos-input" type="file" accept="image/*" multiple>
         </div>
-        <p class="framing-tip"><span aria-hidden="true">✦</span> Fill the frame with the nutrition table and ingredients list; avoid glare.</p>
+        <p class="framing-tip"><svg class="tip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8L12 3Z"/></svg> Fill the frame with the nutrition table and ingredients list; avoid glare.</p>
         <div id="image-list" class="image-list" aria-live="polite"></div>
         <p id="upload-message" class="message" role="status" aria-live="polite"></p>
         <button id="analyze-button" class="button button-primary analyze-button" type="button" disabled>Analyze</button>
@@ -38,10 +49,21 @@
           <textarea id="label-text" rows="6" placeholder="Paste the ingredients and nutrition information here"></textarea>
           <button id="text-analyze-button" class="button button-secondary" type="button">Analyze text</button>
         </details>
+        <section id="history" class="history-section" aria-labelledby="history-title" hidden>
+          <div class="history-heading">
+            <div><h2 id="history-title">Recent analyses</h2><p class="muted">Saved on this device only.</p></div>
+            <button id="history-clear" class="button button-quiet" type="button">Clear history</button>
+          </div>
+          <div id="history-list" class="history-list"></div>
+        </section>
+        <div id="history-empty" class="history-empty" hidden>
+          <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="13" y="8" width="38" height="48" rx="7"/><path d="M22 20h20M22 28h20M22 36h12"/><path d="M38 43c-7 0-10 4-9 8 4 1 8-2 9-8Zm0 0c0-5 3-8 7-9 2 4-1 8-7 9Z"/></svg>
+          <p>Your recent label checks will show up here.</p>
+        </div>
         <section id="preferences" class="preferences-panel" aria-label="Your preferences" hidden>
           <div class="preferences-heading">
             <div><h2>Your preferences</h2><p>Stored only on this device.</p></div>
-            <button id="preferences-close" class="icon-button" type="button" aria-label="Close preferences">×</button>
+            <button id="preferences-close" class="icon-button" type="button" aria-label="Close preferences"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
           </div>
           <div id="preference-options"><p class="muted">Loading choices…</p></div>
           <button id="preferences-reset" class="button button-quiet" type="button">Reset preferences</button>
@@ -58,7 +80,7 @@
       </section>
       <section id="error-view" class="error-view" role="alert" hidden>
         <div class="section-card error-card">
-          <span class="error-icon" aria-hidden="true">!</span>
+          <svg class="error-icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/><path d="M24 13v13m0 7h.01"/></svg>
           <h2 id="error-title">We couldn't analyze that label</h2>
           <p id="error-message"></p>
           <button id="retry-button" class="button button-primary" type="button">Try again</button>
@@ -66,6 +88,18 @@
       </section>
       <section id="results" class="results" aria-label="Analysis results" hidden></section>
     </main>
-    <footer class="site-footer">FoodLabel AI provides general guidance only, not medical advice.</footer>
+    <footer class="site-footer">
+      <section class="about-section" aria-labelledby="about-title">
+        <h2 id="about-title">About / How it works</h2>
+        <ol class="about-steps">
+          <li><strong>Read</strong><span>Photos are sent to Groq for label analysis.</span></li>
+          <li><strong>Score</strong><span>A fixed, published set of rules calculates the grade, inspired by Nutri-Score; it is not official Nutri-Score.</span></li>
+          <li><strong>Check</strong><span>Review ingredients, nutrition, and your preferences.</span></li>
+          <li><strong>Suggest</strong><span>See possible alternatives when available.</span></li>
+        </ol>
+      </section>
+      <p>FoodLabel AI provides general guidance only, not medical advice.</p>
+    </footer>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </body>
 </html>
