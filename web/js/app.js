@@ -1,7 +1,7 @@
 import { analyzeFiles, analyzeText, getOptions } from "./api.js";
 import { renderAnalysis } from "./render.js";
 import { clearHistory, loadHistory, loadProfile, resetProfile, saveAnalysis, saveProfile, state } from "./state.js";
-import { element, svgIcon, validateFiles } from "./utils.js";
+import { compressImage, element, svgIcon, validateFiles } from "./utils.js";
 
 const $ = (id) => document.getElementById(id);
 const landing = $("landing");
@@ -103,11 +103,7 @@ function selectFiles(selected, replace = false) {
   renderPreviews();
 }
 
-function setLoading() {
-  landing.hidden = true;
-  results.hidden = true;
-  errorView.hidden = true;
-  progress.hidden = false;
+function startProgressMessages() {
   let step = 0;
   $("progress-message").textContent = progressMessages[step];
   clearInterval(progressTimer);
@@ -117,8 +113,18 @@ function setLoading() {
   }, 4500);
 }
 
+function setLoading(preparingImages = false) {
+  landing.hidden = true;
+  results.hidden = true;
+  errorView.hidden = true;
+  progress.hidden = false;
+  clearInterval(progressTimer);
+  if (preparingImages) $("progress-message").textContent = "Preparing image…";
+  else startProgressMessages();
+}
+
 function errorCopy(error) {
-  if (error.name === "TimeoutError") return ["Taking longer than expected", "The analysis timed out. Check your connection and try again."];
+  if (error.name === "TimeoutError") return ["Taking longer than expected", "The server may be waking up (free hosting). Please try again."];
   if (error.name === "AbortError") return ["Analysis cancelled", "The request was cancelled. You can try again when you're ready."];
   if (!error.status) return ["Connection problem", "We couldn't reach the service. Check your connection and try again."];
   if (error.status === 413) return ["Photo is too large", "Choose a photo under 8 MB, or take a smaller image."];
@@ -148,7 +154,7 @@ function retryLast() {
 async function runAnalysis(operation, mode) {
   lastMode = mode;
   state.activeController = new AbortController();
-  setLoading();
+  setLoading(mode === "files");
   try {
     const data = await operation(state.activeController.signal);
     clearInterval(progressTimer);
@@ -169,7 +175,11 @@ async function runAnalysis(operation, mode) {
 
 function submitFiles() {
   if (!state.files.length) return;
-  runAnalysis((signal) => analyzeFiles(state.files, state.profile, signal), "files");
+  runAnalysis(async (signal) => {
+    const files = await Promise.all(state.files.map((file) => compressImage(file)));
+    startProgressMessages();
+    return analyzeFiles(files, state.profile, signal);
+  }, "files");
 }
 
 function submitText() {
