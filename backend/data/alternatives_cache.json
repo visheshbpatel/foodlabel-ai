@@ -1,4 +1,271 @@
 {
   "attribution": "Data from Open Food Facts, available under the Open Database License (ODbL): https://world.openfoodfacts.org/data",
-  "categories": {}
+  "fetched_at": "2026-12-03T03:26:39.802366Z",
+  "fetch_log": [
+    {
+      "category_id": "soft_drinks",
+      "off_category_tag": "en:carbonated-drinks",
+      "fetched_count": 40,
+      "retained_count": 38
+    }
+  ],
+  "categories": {
+    "soft_drinks": [
+      {
+        "name": "7up",
+        "brand": "PepsiCo Inc.",
+        "barcode": "8902080002283",
+        "grade": "B",
+        "score_0_100": 95,
+        "key_nutrients_per_100g": {
+          "energy_kj": 0.0,
+          "sugars_g": 0.0,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 25.0,
+          "fibre_g": null,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Diet coke",
+        "brand": "Coca-Cola",
+        "barcode": "3948764061257",
+        "grade": "B",
+        "score_0_100": 95,
+        "key_nutrients_per_100g": {
+          "energy_kj": 0.0,
+          "sugars_g": 0.0,
+          "saturated_fat_g": null,
+          "sodium_mg": 0.0,
+          "fibre_g": 0.0,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Diet Coke Can 250ml",
+        "brand": "Coca-Cola",
+        "barcode": "8901764061257",
+        "grade": "B",
+        "score_0_100": 95,
+        "key_nutrients_per_100g": {
+          "energy_kj": 0.0,
+          "sugars_g": 0.0,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 8.3,
+          "fibre_g": 0.0,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "kinley. ORIGINAL STRONG SODA",
+        "brand": "kinley",
+        "barcode": "8901764072277",
+        "grade": "B",
+        "score_0_100": 95,
+        "key_nutrients_per_100g": {
+          "energy_kj": 0.0,
+          "sugars_g": 0.0,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 2.2,
+          "fibre_g": 0.0,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Pepsi Zero Sugar",
+        "brand": "PepsiCo Inc.",
+        "barcode": "8902080001828",
+        "grade": "B",
+        "score_0_100": 95,
+        "key_nutrients_per_100g": {
+          "energy_kj": 0.0,
+          "sugars_g": 0.0,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 6.0,
+          "fibre_g": 0.0,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Soda",
+        "brand": "Bisleri",
+        "barcode": "8906017290774",
+        "grade": "B",
+        "score_0_100": 95,
+        "key_nutrients_per_100g": {
+          "energy_kj": 0.0,
+          "sugars_g": 0.0,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 1.0,
+          "fibre_g": 0.0,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "8902080204588",
+        "brand": "Mirinda",
+        "barcode": "8902080204588",
+        "grade": "D",
+        "score_0_100": 50,
+        "key_nutrients_per_100g": {
+          "energy_kj": 116.0,
+          "sugars_g": 6.8,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 6.0,
+          "fibre_g": 0.0,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Thumbs Up 750ml",
+        "brand": "Coca Cola Company",
+        "barcode": "8901764042270",
+        "grade": "E",
+        "score_0_100": 35,
+        "key_nutrients_per_100g": {
+          "energy_kj": 153.0,
+          "sugars_g": 9.0,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 0.0,
+          "fibre_g": null,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Sprite",
+        "brand": "Coca-Cola Company",
+        "barcode": "3948764032707",
+        "grade": "E",
+        "score_0_100": 30,
+        "key_nutrients_per_100g": {
+          "energy_kj": 170.0,
+          "sugars_g": 9.8,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 14.0,
+          "fibre_g": 0.0,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Sprite",
+        "brand": "Sprite",
+        "barcode": "8901764032301",
+        "grade": "E",
+        "score_0_100": 30,
+        "key_nutrients_per_100g": {
+          "energy_kj": 170.0,
+          "sugars_g": 9.8,
+          "saturated_fat_g": null,
+          "sodium_mg": 14.0,
+          "fibre_g": null,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Sprite",
+        "brand": "Coca-Cola",
+        "barcode": "8901764032707",
+        "grade": "E",
+        "score_0_100": 30,
+        "key_nutrients_per_100g": {
+          "energy_kj": 170.0,
+          "sugars_g": 9.8,
+          "saturated_fat_g": null,
+          "sodium_mg": 14.0,
+          "fibre_g": null,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Sprite",
+        "brand": "Coca-Cola, Sprite",
+        "barcode": "8901764032905",
+        "grade": "E",
+        "score_0_100": 30,
+        "key_nutrients_per_100g": {
+          "energy_kj": 170.0,
+          "sugars_g": 9.8,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 14.0,
+          "fibre_g": null,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Sprite",
+        "brand": "Coca-Cola, Sprite",
+        "barcode": "8901764032912",
+        "grade": "E",
+        "score_0_100": 30,
+        "key_nutrients_per_100g": {
+          "energy_kj": 170.0,
+          "sugars_g": 9.8,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 14.0,
+          "fibre_g": null,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Sprite 750ml",
+        "brand": "Coca-Cola",
+        "barcode": "8901764032271",
+        "grade": "E",
+        "score_0_100": 30,
+        "key_nutrients_per_100g": {
+          "energy_kj": 167.0,
+          "sugars_g": 9.8,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 14.0,
+          "fibre_g": 0.0,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      },
+      {
+        "name": "Sprite Lemon-Lime Flavoured",
+        "brand": "Coca-Cola",
+        "barcode": "3948764032271",
+        "grade": "E",
+        "score_0_100": 30,
+        "key_nutrients_per_100g": {
+          "energy_kj": 170.0,
+          "sugars_g": 9.8,
+          "saturated_fat_g": 0.0,
+          "sodium_mg": 14.0,
+          "fibre_g": 0.0,
+          "protein_g": 0.0
+        },
+        "source": "Open Food Facts",
+        "fetched_at": "2026-12-03T03:26:39.802366Z"
+      }
+    ]
+  }
 }
