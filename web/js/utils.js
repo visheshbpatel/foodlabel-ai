@@ -41,6 +41,56 @@ export function validateFiles(files, maxSizeBytes = 8 * 1024 * 1024) {
   return "";
 }
 
+export async function compressImage(file, maxSide = 1600, quality = 0.82) {
+  if (!file.type.startsWith("image/") || file.size < 400 * 1024) return file;
+
+  let image;
+  let objectUrl;
+  try {
+    if (typeof createImageBitmap === "function") {
+      try {
+        image = await createImageBitmap(file, { imageOrientation: "from-image" });
+      } catch {
+        objectUrl = URL.createObjectURL(file);
+        image = await loadImage(objectUrl);
+      }
+    } else {
+      objectUrl = URL.createObjectURL(file);
+      image = await loadImage(objectUrl);
+    }
+
+    const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas is unavailable.");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((result) => {
+        if (result) resolve(result);
+        else reject(new Error("Image compression failed."));
+      }, "image/jpeg", quality);
+    });
+    const name = file.name.replace(/\.\w+$/, "");
+    return new File([blob], `${name}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return file;
+  } finally {
+    if (typeof image?.close === "function") image.close();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function loadImage(source) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Image could not be loaded."));
+    image.src = source;
+  });
+}
+
 export function gradeColor(grade) {
   return ({ A: "var(--grade-a)", B: "var(--grade-b)", C: "var(--grade-c)", D: "var(--grade-d)", E: "var(--grade-e)" })[grade] || "var(--line)";
 }

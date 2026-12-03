@@ -1,6 +1,7 @@
-const REQUEST_TIMEOUT_MS = 45000;
+const REQUEST_TIMEOUT_MS = 90000;
+const RETRY_DELAY_MS = 3000;
 
-async function request(path, options = {}) {
+async function requestOnce(path, options) {
   const controller = new AbortController();
   let timedOut = false;
   const timeout = setTimeout(() => {
@@ -31,6 +32,43 @@ async function request(path, options = {}) {
   } finally {
     clearTimeout(timeout);
     if (externalSignal) externalSignal.removeEventListener("abort", forwardAbort);
+  }
+}
+
+function waitForRetry(signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      const error = new Error("The request was cancelled.");
+      error.name = "AbortError";
+      reject(error);
+      return;
+    }
+    const cleanup = () => signal?.removeEventListener("abort", onAbort);
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, RETRY_DELAY_MS);
+    const onAbort = () => {
+      clearTimeout(timer);
+      cleanup();
+      const error = new Error("The request was cancelled.");
+      error.name = "AbortError";
+      reject(error);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function request(path, options = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await requestOnce(path, options);
+    } catch (error) {
+      const retryableStatus = [502, 503, 504].includes(error.status);
+      const retryableNetworkError = !error.status && error instanceof TypeError;
+      if (attempt > 0 || (!retryableStatus && !retryableNetworkError)) throw error;
+      await waitForRetry(options.signal);
+    }
   }
 }
 
