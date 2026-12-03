@@ -12,11 +12,39 @@ const imageList = $("image-list");
 const uploadMessage = $("upload-message");
 const analyzeButton = $("analyze-button");
 const progressMessages = ["Reading the label", "Understanding ingredients", "Scoring", "Finding alternatives"];
+const debugPanel = new URLSearchParams(window.location.search).get("debug") === "1"
+  ? element("aside", { className: "upload-debug", attrs: { "aria-label": "Upload diagnostics" } })
+  : null;
 let progressTimer;
 let toastTimer;
 let lastMode = "files";
 const historySection = $("history");
 const historyList = $("history-list");
+
+if (debugPanel) {
+  Object.assign(debugPanel.style, {
+    position: "fixed",
+    zIndex: "30",
+    right: "8px",
+    bottom: "8px",
+    left: "8px",
+    maxHeight: "30vh",
+    overflowY: "auto",
+    padding: "8px 10px",
+    borderRadius: "8px",
+    background: "#14231B",
+    color: "#FFFFFF",
+    font: "12px/1.4 ui-monospace, monospace",
+    overflowWrap: "anywhere",
+  });
+  document.body.append(debugPanel);
+}
+
+function logUploadDebug(message) {
+  if (!debugPanel) return;
+  debugPanel.append(element("div", { text: message }));
+  debugPanel.scrollTop = debugPanel.scrollHeight;
+}
 
 function showToast(message) {
   const toast = $("toast");
@@ -175,10 +203,37 @@ async function runAnalysis(operation, mode) {
 
 function submitFiles() {
   if (!state.files.length) return;
+  const selectedFiles = [...state.files];
   runAnalysis(async (signal) => {
-    const files = await Promise.all(state.files.map((file) => compressImage(file)));
+    const files = await Promise.all(selectedFiles.map((file) => compressImage(file, 1600, 0.82, (event) => {
+      const originalSizeKb = (event.file.size / 1024).toFixed(2);
+      if (event.stage === "compression-start") {
+        logUploadDebug(
+          `Compressing ${event.file.name} (${event.file.type || "unknown"}, ${originalSizeKb} KB)…`,
+        );
+        return;
+      }
+      const compressedSizeKb = (event.compressedFile.size / 1024).toFixed(2);
+      const fallback = event.fellBack
+        ? `yes${event.error ? `; error: ${event.error}` : ""}`
+        : "no";
+      logUploadDebug(
+        `${event.file.name} (${event.file.type || "unknown"}, ${originalSizeKb} KB): compressed ${compressedSizeKb} KB in ${event.durationMs.toFixed(1)} ms; fell back: ${fallback}.`,
+      );
+    })));
     startProgressMessages();
-    return analyzeFiles(files, state.profile, signal);
+    return analyzeFiles(files, state.profile, signal, (event) => {
+      if (event.stage === "upload-start") {
+        logUploadDebug("Upload started; waiting for response…");
+      } else if (event.stage === "upload-complete") {
+        logUploadDebug(`Upload + response: ${event.durationMs.toFixed(1)} ms; HTTP ${event.status}.`);
+      } else {
+        const status = event.status ? `HTTP ${event.status}` : "no HTTP status";
+        logUploadDebug(
+          `Upload + response failed after ${event.durationMs.toFixed(1)} ms; ${status}; error: ${event.error}.`,
+        );
+      }
+    });
   }, "files");
 }
 

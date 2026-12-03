@@ -1,6 +1,7 @@
 """API health, upload-limit, and route contract tests."""
 
 import json
+import logging
 from unittest.mock import Mock
 
 from fastapi import HTTPException
@@ -113,7 +114,7 @@ def test_alternative_suggestion_failure_does_not_fail_analysis(monkeypatch) -> N
     assert response.json()["alternatives"] == []
 
 
-def test_analyze_image_returns_analysis_response(monkeypatch) -> None:
+def test_analyze_image_returns_analysis_response(monkeypatch, caplog) -> None:
     """Image analysis returns the selected extraction source without network calls."""
     monkeypatch.setattr(
         main,
@@ -141,6 +142,7 @@ def test_analyze_image_returns_analysis_response(monkeypatch) -> None:
         lambda *_args: explain._Explanation(explanation="A clear explanation."),
     )
 
+    caplog.set_level(logging.INFO, logger="backend.main")
     response = client.post(
         "/analyze/image",
         files={"file": ("label.png", b"image bytes", "image/png")},
@@ -153,6 +155,11 @@ def test_analyze_image_returns_analysis_response(monkeypatch) -> None:
     assert response.json()["score"] is not None
     assert response.json()["explanation"] == "A clear explanation."
     assert response.headers["x-process-time-ms"]
+    assert "image_request" in caplog.text
+    assert "content_types=['image/png']" in caplog.text
+    assert "sizes_kb=[0.01]" in caplog.text
+    assert "extraction_seconds=" in caplog.text
+    assert "request_seconds=" in caplog.text
 
 
 def test_analyze_text_with_sparse_nutrition_is_unrated_without_llm(monkeypatch) -> None:
@@ -302,6 +309,25 @@ def test_analyze_image_rejects_upload_over_configured_limit(monkeypatch) -> None
     )
 
     assert response.status_code == 413
+
+
+def test_analyze_image_rejects_request_over_hard_limit(monkeypatch) -> None:
+    """Image requests above 8 MB receive a clear JSON error."""
+    monkeypatch.setattr(
+        main,
+        "settings",
+        Settings(_env_file=None, max_upload_mb=16),
+    )
+
+    response = client.post(
+        "/analyze/image",
+        files={"file": ("large.png", b"x" * (8 * 1024 * 1024 + 1), "image/png")},
+    )
+
+    assert response.status_code == 413
+    assert response.json() == {
+        "detail": "The uploaded request exceeds the 8 MB size limit."
+    }
 
 
 def test_meta_options_match_profile_schema() -> None:
