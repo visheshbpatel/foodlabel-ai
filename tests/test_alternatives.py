@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from backend.alternatives import (
     AlternativeCache,
+    CachedProduct,
     _parse_cache_json,
     suggest_alternatives,
 )
@@ -74,3 +75,181 @@ def test_malformed_cache_fails_pydantic_validation() -> None:
         _parse_cache_json(
             '{"categories":{"soft_drinks":[{"name":"Incomplete product"}]}}'
         )
+
+
+def test_cache_file_validates_against_cache_schema() -> None:
+    """The committed attributed cache file uses the validated cache shape."""
+    from pathlib import Path
+
+    cache_path = Path(__file__).parents[1] / "backend" / "data" / "alternatives_cache.json"
+    cache = AlternativeCache.model_validate_json(cache_path.read_text(encoding="utf-8"))
+
+    assert "Open Food Facts" in cache.attribution
+    assert cache.categories == {}
+
+
+def _cached_product(
+    name: str,
+    barcode: str,
+    brand: str | None,
+    grade: str,
+    score: int,
+    sugars: float,
+) -> CachedProduct:
+    """Create a compact validated cache entry for selection tests."""
+    return CachedProduct(
+        name=name,
+        brand=brand,
+        barcode=barcode,
+        grade=grade,
+        score_0_100=score,
+        key_nutrients_per_100g={
+            "energy_kj": 150,
+            "sugars_g": sugars,
+            "saturated_fat_g": 0,
+            "sodium_mg": 10,
+            "fibre_g": 0,
+            "protein_g": 0,
+        },
+        source="Open Food Facts",
+        fetched_at="2026-01-01T00:00:00Z",
+    )
+
+
+def test_better_products_require_better_grade_or_fifteen_points(monkeypatch) -> None:
+    """Cache selection accepts either a strictly better grade or a 15-point gain."""
+    from backend import alternatives
+
+    monkeypatch.setattr(
+        alternatives,
+        "_ALTERNATIVES_CACHE",
+        AlternativeCache(
+            categories={
+                "soft_drinks": [
+                    _cached_product("Better grade", "1", "A", "C", 60, 8),
+                    _cached_product("Score gain", "2", "B", "D", 75, 7),
+                    _cached_product("Too small gain", "3", "C", "D", 74, 6),
+                ]
+            }
+        ),
+    )
+    label = ExtractedLabel(
+        product_name="Scanned cola",
+        nutrition=NutritionFacts(sugars_g=20, basis="per_100ml"),
+    )
+
+    products = [
+        item
+        for item in suggest_alternatives(
+            label, ScoreResult(grade="D", score_0_100=60), "soft_drinks"
+        )
+        if item.kind == "better_product"
+    ]
+
+    assert [item.name for item in products] == ["Score gain", "Better grade"]
+    reasons = {item.name: item.reason for item in products}
+    assert reasons["Better grade"] == "about 60% less sugar per 100 ml"
+
+
+def test_better_products_exclude_scanned_barcode_and_name(monkeypatch) -> None:
+    """The scanned item is excluded when either its barcode or name matches."""
+    from backend import alternatives
+
+    monkeypatch.setattr(
+        alternatives,
+        "_ALTERNATIVES_CACHE",
+        AlternativeCache(
+            categories={
+                "soft_drinks": [
+                    _cached_product("Same barcode", "123", "A", "C", 90, 1),
+                    _cached_product("Scanned Cola", "456", "B", "C", 90, 1),
+                    _cached_product("Other", "789", "C", "C", 90, 1),
+                ]
+            }
+        ),
+    )
+    products = suggest_alternatives(
+        ExtractedLabel(
+            product_name="scanned   cola",
+            barcode="123",
+            nutrition=NutritionFacts(sugars_g=20, basis="per_100ml"),
+        ),
+        ScoreResult(grade="D", score_0_100=50),
+        "soft_drinks",
+    )
+
+    assert [item.name for item in products if item.kind == "better_product"] == [
+        "Other"
+    ]
+
+
+def test_better_products_prefer_distinct_brands_and_limit_to_three(monkeypatch) -> None:
+    """Selection favors distinct brands before filling the three-result limit."""
+    from backend import alternatives
+
+    monkeypatch.setattr(
+        alternatives,
+        "_ALTERNATIVES_CACHE",
+        AlternativeCache(
+            categories={
+                "soft_drinks": [
+                    _cached_product("A1", "1", "Brand A", "C", 95, 1),
+                    _cached_product("A2", "2", "Brand A", "C", 94, 1),
+                    _cached_product("B", "3", "Brand B", "C", 93, 1),
+                    _cached_product("C", "4", "Brand C", "C", 92, 1),
+                ]
+            }
+        ),
+    )
+
+    products = suggest_alternatives(
+        ExtractedLabel(
+            nutrition=NutritionFacts(sugars_g=20, basis="per_100ml")
+        ),
+        ScoreResult(grade="D", score_0_100=50),
+        "soft_drinks",
+    )
+
+    better = [item for item in products if item.kind == "better_product"]
+    assert [item.brand for item in better] == ["Brand A", "Brand B", "Brand C"]
+    assert len(better) == 3
+
+
+@pytest.mark.parametrize("grade", ["A", "B"])
+def test_top_grades_never_receive_better_products(grade: str, monkeypatch) -> None:
+    """A and B grades never receive cache-based recommendations."""
+    from backend import alternatives
+
+    monkeypatch.setattr(
+        alternatives,
+        "_ALTERNATIVES_CACHE",
+        AlternativeCache(
+            categories={
+                "soft_drinks": [
+                    _cached_product("Better", "1", "A", "A", 100, 0)
+                ]
+            }
+        ),
+    )
+
+    assert (
+        suggest_alternatives(
+            ExtractedLabel(), ScoreResult(grade=grade, score_0_100=95), "soft_drinks"
+        )
+        == []
+    )
+
+
+def test_empty_cache_preserves_phase_one_behavior(monkeypatch) -> None:
+    """An empty product cache leaves the curated swap response unchanged."""
+    from backend import alternatives
+
+    monkeypatch.setattr(alternatives, "_ALTERNATIVES_CACHE", AlternativeCache())
+    result = suggest_alternatives(
+        ExtractedLabel(),
+        ScoreResult(grade="D", score_0_100=30),
+        "soft_drinks",
+    )
+
+    assert len(result) == 2
+    assert all(item.kind == "swap_idea" for item in result)

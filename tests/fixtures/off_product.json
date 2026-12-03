@@ -1,0 +1,16 @@
+{
+  "code": "1234567890123",
+  "product_name": "Example Fruit Drink",
+  "brands": "Example Brand",
+  "nutriments": {
+    "energy-kcal_100g": 42,
+    "proteins_100g": 0.2,
+    "carbohydrates_100g": 10.1,
+    "sugars_100g": 9.8,
+    "fat_100g": 0.1,
+    "saturated-fat_100g": 0,
+    "fiber_100g": 0.3,
+    "salt_100g": 0.3,
+    "sodium_100g": 0.12
+  }
+}
