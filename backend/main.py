@@ -9,6 +9,8 @@ from openai import OpenAIError
 from pydantic import ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
+from .alternatives import suggest_alternatives
+from .category import classify_category
 from .config import get_settings
 from .explain import explain_result
 from .extraction import extract_label
@@ -17,6 +19,7 @@ from .personalize import build_personal_verdict
 from .pipeline import ExtractionSource, extract_image_label
 from .schemas import (
     ALLERGEN_GROUPS,
+    Alternative,
     AnalysisResponse,
     ExtractedLabel,
     Flag,
@@ -109,6 +112,14 @@ def _assemble_analysis(
     finally:
         _log_stage_duration("scoring", started_at)
 
+    category: str | None = None
+    alternatives: list[Alternative] = []
+    try:
+        category = classify_category(extracted)
+        alternatives = suggest_alternatives(extracted, score, category)
+    except Exception as exc:  # noqa: BLE001 - optional suggestions must not fail analysis.
+        logger.warning("Alternative suggestions failed (%s)", type(exc).__name__)
+
     started_at = perf_counter()
     try:
         flags: list[Flag] = match_flags(extracted)
@@ -130,6 +141,8 @@ def _assemble_analysis(
         score=score,
         flags=flags,
         explanation=explanation,
+        category=category,
+        alternatives=alternatives,
         raw_ocr_text=text,
         extraction_source=extraction_source,
         disclaimer=DISCLAIMER,

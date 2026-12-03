@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock, Mock
 
 from backend.schemas import (
+    Alternative,
     AnalysisResponse,
     Flag,
     NutritionFacts,
@@ -177,3 +178,32 @@ def test_render_analysis_with_score_breakdown_and_personal_verdict(monkeypatch) 
     )
 
     components.render_analysis(response)
+
+
+def test_render_analysis_shows_better_alternatives_cards(monkeypatch) -> None:
+    """Curated swaps render in bordered cards below the label highlights."""
+    streamlit = MagicMock()
+    streamlit.container.return_value.__enter__.return_value = MagicMock()
+    monkeypatch.setattr(components, "st", streamlit)
+    response = AnalysisResponse(
+        category="soft_drinks",
+        alternatives=[
+            Alternative(
+                kind="swap_idea",
+                name="Plain water",
+                reason="Water has no added sugars.",
+                source="curated",
+            )
+        ],
+    )
+
+    components.render_analysis(response)
+
+    assert any(
+        call.args[0] == "Better alternatives"
+        for call in streamlit.subheader.call_args_list
+    )
+    assert any(
+        call.args[0] == "**Plain water**"
+        for call in streamlit.markdown.call_args_list
+    )

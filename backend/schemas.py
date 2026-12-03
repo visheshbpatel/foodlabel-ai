@@ -114,6 +114,18 @@ class PersonalVerdict(BaseModel):
     allergen_alerts: list[str] = Field(default_factory=list)
 
 
+class Alternative(BaseModel):
+    """One curated swap or a better-scoring packaged product."""
+
+    kind: Literal["swap_idea", "better_product"]
+    name: str
+    brand: str | None = None
+    reason: str
+    grade: Literal["A", "B", "C", "D", "E"] | None = None
+    score_0_100: int | None = None
+    source: Literal["curated", "Open Food Facts"]
+
+
 class AnalysisResponse(BaseModel):
     """Public response returned by the analysis endpoints."""
 
@@ -121,6 +133,8 @@ class AnalysisResponse(BaseModel):
     score: ScoreResult | None = None
     flags: list[Flag] = Field(default_factory=list)
     explanation: str | None = None
+    category: str | None = None
+    alternatives: list[Alternative] = Field(default_factory=list)
     raw_ocr_text: str = ""
     extraction_source: Literal["vision", "ocr", "merged", "text"] = "text"
     disclaimer: str = "General guidance only, not medical advice."
