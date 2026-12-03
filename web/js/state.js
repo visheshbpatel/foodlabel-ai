@@ -1,4 +1,5 @@
 const STORAGE_KEY = "foodlabel-ai.preferences";
+const HISTORY_KEY = "foodlabel-ai.history";
 
 export const state = {
   files: [],
@@ -7,6 +8,7 @@ export const state = {
   lastRequest: null,
   activeController: null,
   objectUrls: [],
+  history: [],
 };
 
 export function loadProfile() {
@@ -38,5 +40,46 @@ export function resetProfile() {
     localStorage.removeItem(STORAGE_KEY);
   } catch {
     // Reset the in-memory profile even if browser storage is unavailable.
+  }
+}
+
+export function loadHistory() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    state.history = Array.isArray(saved)
+      ? saved.filter((entry) => entry && typeof entry.date === "string" && entry.result && typeof entry.result === "object").slice(0, 10)
+      : [];
+  } catch {
+    state.history = [];
+  }
+}
+
+export function saveAnalysis(data) {
+  const score = data.score?.score_0_100;
+  const entry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    product_name: data.extracted?.product_name || "Your product",
+    grade: data.score?.grade || "N/A",
+    score: Number.isFinite(score) ? score : null,
+    date: new Date().toISOString(),
+    result: data,
+  };
+  const updatedHistory = [entry, ...state.history].slice(0, 10);
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(updatedHistory));
+    state.history = updatedHistory;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearHistory() {
+  state.history = [];
+  try {
+    localStorage.removeItem(HISTORY_KEY);
+    return true;
+  } catch {
+    return false;
   }
 }
