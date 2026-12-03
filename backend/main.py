@@ -1,10 +1,12 @@
 import json
 import logging
+from pathlib import Path
 from time import perf_counter
 from typing import Annotated, get_args
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from openai import OpenAIError
 from pydantic import ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
@@ -237,3 +239,10 @@ def analyze_text(payload: dict[str, object]) -> AnalysisResponse:
     text = value.strip()
     profile = _parse_profile(payload.get("profile"))
     return _run_analysis(text, profile)
+
+
+app.mount(
+    "/",
+    StaticFiles(directory=Path(__file__).resolve().parent.parent / "web", html=True),
+    name="web",
+)

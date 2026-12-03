@@ -1,8 +1,11 @@
 """Tests for curated alternatives and optional cache validation."""
 
+import json
+
 import pytest
 from pydantic import ValidationError
 
+from backend import alternatives
 from backend.alternatives import (
     AlternativeCache,
     CachedProduct,
@@ -10,6 +13,12 @@ from backend.alternatives import (
     suggest_alternatives,
 )
 from backend.schemas import ExtractedLabel, NutritionFacts, ScoreResult
+
+
+@pytest.fixture(autouse=True)
+def empty_alternatives_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep recommendation tests independent of the committed product cache."""
+    monkeypatch.setattr(alternatives, "_ALTERNATIVES_CACHE", AlternativeCache())
 
 
 def test_grade_d_returns_two_curated_swaps_for_known_category() -> None:
@@ -81,11 +90,23 @@ def test_cache_file_validates_against_cache_schema() -> None:
     """The committed attributed cache file uses the validated cache shape."""
     from pathlib import Path
 
-    cache_path = Path(__file__).parents[1] / "backend" / "data" / "alternatives_cache.json"
+    data_path = Path(__file__).parents[1] / "backend" / "data"
+    cache_path = data_path / "alternatives_cache.json"
     cache = AlternativeCache.model_validate_json(cache_path.read_text(encoding="utf-8"))
+    category_ids = {
+        category["id"]
+        for category in json.loads(
+            (data_path / "categories.json").read_text(encoding="utf-8")
+        )
+    }
 
     assert "Open Food Facts" in cache.attribution
-    assert cache.categories == {}
+    assert set(cache.categories).issubset(category_ids)
+    for products in cache.categories.values():
+        for product in products:
+            assert product.grade in {"A", "B", "C", "D", "E"}
+            assert 0 <= product.score_0_100 <= 100
+            assert product.barcode.strip()
 
 
 def _cached_product(
@@ -212,6 +233,42 @@ def test_better_products_prefer_distinct_brands_and_limit_to_three(monkeypatch) 
 
     better = [item for item in products if item.kind == "better_product"]
     assert [item.brand for item in better] == ["Brand A", "Brand B", "Brand C"]
+    assert len(better) == 3
+
+
+def test_better_products_exclude_scanned_product_and_cap_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Better-product recommendations exclude the scan and stop after three."""
+    monkeypatch.setattr(
+        alternatives,
+        "_ALTERNATIVES_CACHE",
+        AlternativeCache(
+            categories={
+                "soft_drinks": [
+                    _cached_product("Scanned product", "123", "Brand S", "A", 99, 0),
+                    _cached_product("Better 1", "1", "Brand 1", "C", 90, 2),
+                    _cached_product("Better 2", "2", "Brand 2", "C", 89, 3),
+                    _cached_product("Better 3", "3", "Brand 3", "C", 88, 4),
+                    _cached_product("Better 4", "4", "Brand 4", "C", 87, 5),
+                ]
+            }
+        ),
+    )
+
+    alternatives_found = suggest_alternatives(
+        ExtractedLabel(
+            product_name="Scanned product",
+            barcode="123",
+            nutrition=NutritionFacts(sugars_g=20, basis="per_100ml"),
+        ),
+        ScoreResult(grade="D", score_0_100=50),
+        "soft_drinks",
+    )
+    better = [item for item in alternatives_found if item.kind == "better_product"]
+
+    assert [item.name for item in better] == ["Better 1", "Better 2", "Better 3"]
+    assert all(item.kind == "better_product" for item in better)
     assert len(better) == 3
 
 

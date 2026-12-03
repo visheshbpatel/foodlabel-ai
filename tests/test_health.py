@@ -29,6 +29,15 @@ def test_docs_are_available() -> None:
     assert response.status_code == 200
 
 
+def test_root_serves_web_frontend() -> None:
+    """The root serves the plain HTML frontend."""
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "<!doctype html" in response.text.lower()
+    assert "Scan a food label" in response.text
+
+
 def test_analyze_text_returns_analysis_response(monkeypatch) -> None:
     """Text analysis runs every pipeline stage and excludes raw text from explanation."""
     extracted = ExtractedLabel(
